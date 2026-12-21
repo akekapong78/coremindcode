@@ -17,6 +17,7 @@ import { OpenCode } from "@opencode/client/promise"
 import { findSession } from "../../session-target"
 import { errorMessage } from "../../util/error"
 import { runCoreMindOnboarding } from "../../coremind/config"
+import { notifyIfCoreMindUpdateAvailable } from "../../coremind/update"
 
 export default Runtime.handler(Commands, (input) =>
   Effect.gen(function* () {
@@ -37,6 +38,7 @@ export default Runtime.handler(Commands, (input) =>
       process.chdir(requestedDirectory)
     }
     yield* Effect.promise(() => runCoreMindOnboarding(false))
+    yield* Effect.promise(() => notifyIfCoreMindUpdateAvailable())
     const preflight = UpdatePreflight.make()
     yield* Effect.addFinalizer(() => Effect.promise(() => preflight.close()))
     const serviceStarts = yield* Queue.unbounded<{

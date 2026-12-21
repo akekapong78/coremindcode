@@ -1,6 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+SKIP_SETUP=0
+for arg in "$@"; do
+  case "$arg" in
+    --skip-setup) SKIP_SETUP=1 ;;
+  esac
+done
+
 REPO="${COREMINDCODE_REPO:-akekapong78/coremindcode}"
 INSTALL_DIR="${HOME}/.local/share/coremindcode/bin"
 BIN_LINK="${HOME}/.local/bin/coremindcode"
@@ -35,6 +42,25 @@ ln -sf "$TARGET" "$BIN_LINK"
 echo ""
 echo "CoreMindCode installed to ${BIN_LINK}"
 if ! echo "$PATH" | tr ':' '\n' | grep -qx "${HOME}/.local/bin"; then
-  echo "Add ~/.local/bin to your PATH: export PATH=\"\$HOME/.local/bin:\$PATH\""
+  SHELL_NAME="$(basename "${SHELL:-}")"
+  RC_FILE="${HOME}/.profile"
+  if [ "$SHELL_NAME" = "zsh" ]; then
+    RC_FILE="${HOME}/.zshrc"
+  elif [ "$SHELL_NAME" = "bash" ]; then
+    RC_FILE="${HOME}/.bashrc"
+    [ "$OS" = "darwin" ] && [ ! -f "$RC_FILE" ] && RC_FILE="${HOME}/.bash_profile"
+  fi
+  PATH_LINE='export PATH="$HOME/.local/bin:$PATH"'
+  if [ ! -f "$RC_FILE" ] || ! grep -Fq '.local/bin' "$RC_FILE"; then
+    printf '\n%s\n' "$PATH_LINE" >> "$RC_FILE"
+    echo "Added ~/.local/bin to ${RC_FILE}"
+  fi
+  export PATH="${HOME}/.local/bin:${PATH}"
 fi
-echo "Run 'coremindcode setup' to configure your PEA CoreMind API Key."
+
+if [ "$SKIP_SETUP" -eq 0 ] && [ -r /dev/tty ]; then
+  echo "Starting CoreMind API Key setup..."
+  "$BIN_LINK" setup </dev/tty
+else
+  echo "Run 'coremindcode' or 'coremindcode setup' to configure your PEA CoreMind API Key."
+fi

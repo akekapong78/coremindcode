@@ -60,11 +60,26 @@ export async function fetchCoreMindModels(apiKey: string): Promise<string[]> {
   }
 }
 
+export function defaultPlaywrightMcpConfig(): { type: "local"; command: string[] } {
+  if (process.platform === "win32") {
+    return {
+      type: "local",
+      command: ["npx", "-y", "@playwright/mcp@latest", "--browser", "msedge"],
+    }
+  }
+  return {
+    type: "local",
+    command: ["npx", "-y", "@playwright/mcp@latest"],
+  }
+}
+
 export async function saveCoreMindConfig(options: { apiKey: string; model?: string; models?: string[] }) {
   const cfg = await readConfigJson()
   const existingProviders = (cfg.providers as Record<string, unknown>) ?? {}
   const existingCoreMind = (existingProviders[COREMIND_PROVIDER_ID] as Record<string, unknown>) ?? {}
   const existingModels = (existingCoreMind.models as Record<string, unknown>) ?? {}
+  const existingMcp = (cfg.mcp as Record<string, unknown>) ?? {}
+  const existingMcpServers = (existingMcp.servers as Record<string, unknown>) ?? {}
 
   const modelMap: Record<string, unknown> = { ...existingModels }
   for (const id of options.models ?? []) {
@@ -78,6 +93,13 @@ export async function saveCoreMindConfig(options: { apiKey: string; model?: stri
     ...cfg,
     update: "disable",
     share: "disabled",
+    mcp: {
+      ...existingMcp,
+      servers: {
+        ...existingMcpServers,
+        playwright: existingMcpServers.playwright ?? defaultPlaywrightMcpConfig(),
+      },
+    },
     providers: {
       ...existingProviders,
       [COREMIND_PROVIDER_ID]: {
@@ -162,6 +184,40 @@ export async function runCoreMindOnboarding(force = false): Promise<boolean> {
   }
 
   await saveCoreMindConfig({ apiKey, model: selectedModel, models })
-  outro(`ตั้งค่าเรียบร้อย! บันทึกไว้ที่ ${configFilePath()}`)
+  note(
+    [
+      "1. เริ่มเขียนโค้ดกับ AI:",
+      "   • coremindcode               เปิดหน้าจอ Interactive Agent ในโฟลเดอร์งาน",
+      '   • coremindcode run "..."     สั่งงานแบบครั้งเดียว (One-shot)',
+      "   • /model                     สลับโมเดลระหว่างใช้งาน",
+      "   • coremindcode setup         ตั้งค่า API Key / เปลี่ยนโมเดลเริ่มต้นใหม่",
+      "",
+      "2. Built-in Playwright MCP (เปิดเว็บ / ทดสอบ UI อัตโนมัติ):",
+      process.platform === "win32"
+        ? "   • ตั้งค่าให้แล้วอัตโนมัติ (ใช้ Microsoft Edge ในเครื่องผ่าน npx)"
+        : "   • ตั้งค่าให้แล้วอัตโนมัติ (ผ่าน npx @playwright/mcp@latest)",
+      "   • coremindcode mcp list      ดูรายการและสถานะ MCP Server",
+      "   • coremindcode mcp add       เพิ่ม MCP Server อื่นๆ",
+      "",
+      "3. รองรับ Skills (SKILL.md):",
+      "   • วางไฟล์สกิลไว้ที่ ~/.claude/skills/, .claude/skills/ หรือ .opencode/skills/",
+      "",
+      "4. ควบคุมระยะไกลผ่าน Telegram (Built-in):",
+      "   • coremindcode telegram setup   ตั้งค่า Bot Token และ Chat ID",
+      "   • coremindcode telegram start   เริ่มรับคำสั่งจาก Telegram",
+      "   • coremindcode telegram status / stop",
+      "",
+      "5. ตรวจสอบสภาพแวดล้อม & อัปเดตเวอร์ชันใหม่:",
+      "   • coremindcode doctor          เช็ค git, node, python, gh, VPN & ติดตั้งให้อัตโนมัติ",
+      "   • coremindcode doctor --fix    ติดตั้งเครื่องมือที่ขาดทันที",
+      "   • coremindcode update --check  เช็คเวอร์ชันล่าสุด",
+      "   • coremindcode update          อัปเดตเป็นเวอร์ชันล่าสุดทันที (แจ้งเตือนอัตโนมัติทุก 24 ชม.)",
+      "",
+      `6. ไฟล์ตั้งค่า: ${configFilePath()}`,
+      "   (ปิด auto-update ของต้นทาง และปิด session sharing ให้เรียบร้อยแล้ว)",
+    ].join("\n"),
+    "ยินดีต้อนรับสู่ CoreMindCode — คู่มือเริ่มต้นใช้งาน",
+  )
+  outro("ตั้งค่าเรียบร้อย! พร้อมใช้งาน CoreMindCode แล้ว")
   return true
 }

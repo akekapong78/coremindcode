@@ -84,6 +84,24 @@ const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME
     Spec.make("setup", {
       description: "Configure PEA CoreMind API key and default model",
     }),
+    Spec.make("update", {
+      description: "Check for and install CoreMindCode updates from GitHub Releases",
+      params: {
+        check: Flag.Boolean("check").pipe(
+          Flag.withDescription("Only check if a newer version is available"),
+          Flag.withDefault(false),
+        ),
+      },
+    }),
+    Spec.make("doctor", {
+      description: "Check environment prerequisites (git, node, python, gh, CoreMind) and optionally install missing tools",
+      params: {
+        fix: Flag.Boolean("fix").pipe(
+          Flag.withDescription("Automatically install missing developer tools"),
+          Flag.withDefault(false),
+        ),
+      },
+    }),
     Spec.make("telegram", {
       description: "Manage built-in Telegram remote bot",
       commands: [

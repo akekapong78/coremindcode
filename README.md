@@ -3,6 +3,9 @@
 Clean, lightweight coding agent CLI built on OpenCode for PEA developers and trainees:
 - **Zero Admin Rights:** Installs cleanly to user-space (`%LOCALAPPDATA%\coremindcode\bin` on Windows, `~/.local/bin` on macOS/Linux).
 - **PEA CoreMind Built-in:** Pre-configured for `https://coremind.pea.co.th/api/v1` with interactive onboarding to guide new users through creating a Personal API Key.
+- **Built-in Playwright MCP:** Automatically configures `@playwright/mcp` (uses Microsoft Edge on Windows — no extra Chromium download needed).
+- **Environment Doctor & Auto-Install:** `coremindcode doctor` checks `git`, `node`, `npx`, `python`, `gh`, Edge, and CoreMind connectivity, and can auto-install missing tools (`--fix`).
+- **Auto Version Check & Self-Update:** Checks GitHub Releases every 24h and updates in-place with `coremindcode update`.
 - **Skills & MCP Ready:** Supports `SKILL.md` skills (`~/.claude/skills/`, `.claude/skills/`, `.opencode/skills/`) and MCP servers.
 - **Built-in Telegram Remote:** Control your coding agent remotely via Telegram (`coremindcode telegram setup` / `start`).
 - **Clean & Safe:** Session sharing, OpenCode web/remote servers, auto-update, and third-party provider clutter are removed.
@@ -48,9 +51,38 @@ coremindcode setup
 # One-shot prompt (for scripting / automation)
 coremindcode run "Create a responsive landing page in index.html"
 
+# Check environment & auto-install missing tools (git, node, python, gh)
+coremindcode doctor
+coremindcode doctor --fix
+
+# Check / install updates from GitHub Releases
+coremindcode update --check
+coremindcode update
+
 # Built-in Telegram Remote
 coremindcode telegram setup
 coremindcode telegram start
 coremindcode telegram status
 coremindcode telegram stop
+```
+
+---
+
+## ติดตั้งเครื่องมือพื้นฐาน (Node.js, Python, Git, GitHub CLI)
+
+`coremindcode doctor --fix` สามารถตรวจและติดตั้งเครื่องมือที่ขาดให้อัตโนมัติ หรือรันสคริปต์ด้านล่างใน PowerShell ได้เลย:
+
+### Windows — เครื่อง Domain กฟภ. (User-space ไม่ต้องใช้สิทธิ์ Admin)
+```powershell
+Set-ExecutionPolicy RemoteSigned -Scope CurrentUser -Force; if (!(Get-Command scoop -ErrorAction SilentlyContinue)) { irm get.scoop.sh | iex }; scoop install git python nodejs-lts gh; git --version; gh --version; python --version; node --version; npx --version
+```
+
+### Windows — เครื่องส่วนตัว (PowerShell Run as Administrator)
+```powershell
+Set-ExecutionPolicy RemoteSigned -Scope CurrentUser -Force; if (!(Get-Command scoop -ErrorAction SilentlyContinue)) { irm get.scoop.sh -OutFile "$env:TEMP\scoop.ps1"; & "$env:TEMP\scoop.ps1" -RunAsAdmin }; scoop install git python nodejs-lts gh; git --version; gh --version; python --version; node --version; npx --version
+```
+
+### macOS (Homebrew — ติดตั้ง Homebrew ให้อัตโนมัติถ้ายังไม่มี)
+```bash
+if ! command -v brew >/dev/null 2>&1; then /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"; fi; brew install git node python gh; git --version; gh --version; python3 --version; node --version; npx --version
 ```
