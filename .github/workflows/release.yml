@@ -40,10 +40,15 @@ jobs:
             export OPENCODE_VERSION="${GITHUB_REF_NAME#v}"
           fi
           bun run --cwd packages/cli build -- --single --skip-install --skip-web-ui --skip-ripgrep
+      - name: Stage release asset
+        shell: bash
+        run: |
+          mkdir -p dist-release
+          cp "${{ matrix.src }}" "dist-release/${{ matrix.asset }}"
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.asset }}
-          path: ${{ matrix.src }}
+          path: dist-release/${{ matrix.asset }}
 
   release:
     needs: build

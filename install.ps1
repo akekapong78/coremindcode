@@ -6,14 +6,15 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 
 Write-Host "Installing CoreMindCode to $InstallDir (user-space, no admin needed)..." -ForegroundColor Cyan
 New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
 
 $targetExe = Join-Path $InstallDir "coremindcode.exe"
-$localExe = Join-Path $PSScriptRoot "packages\cli\dist\cli-windows-x64\bin\coremindcode.exe"
+$localExe = if ($PSScriptRoot) { Join-Path $PSScriptRoot "packages\cli\dist\cli-windows-x64\bin\coremindcode.exe" } else { $null }
 
-if ($PSScriptRoot -and (Test-Path $localExe)) {
+if ($localExe -and (Test-Path $localExe)) {
     Write-Host "Using local build: $localExe"
     Copy-Item $localExe $targetExe -Force
 } else {
