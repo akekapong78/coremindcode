@@ -560,6 +560,16 @@ const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME
       description: "Reload configuration",
       globalFlags: ServerFlags,
     }),
+    Spec.make("serve", {
+      description: "Start the CoreMindCode background server",
+      params: {
+        service: Flag.Boolean("service").pipe(Flag.withDefault(false), Flag.withHidden),
+        stdio: Flag.Boolean("stdio").pipe(Flag.withDefault(false), Flag.withHidden),
+        hostname: Flag.String("hostname").pipe(Flag.optional),
+        port: Flag.Int("port").pipe(Flag.optional),
+        cors: Flag.String("cors").pipe(Flag.atMost(50)),
+      },
+    }),
   ],
 })
 

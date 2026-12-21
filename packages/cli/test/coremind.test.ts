@@ -34,13 +34,13 @@ describe("CoreMindCode CLI", () => {
     expect(Commands.commands.telegram.commands.stop).toBeDefined()
     expect(Commands.commands.run).toBeDefined()
     expect(Commands.commands.mcp).toBeDefined()
+    expect(Commands.commands.serve).toBeDefined()
 
     const names = Object.keys(Commands.commands)
     expect(names).not.toContain("upgrade")
     expect(names).not.toContain("acp")
     expect(names).not.toContain("machine")
     expect(names).not.toContain("pair")
-    expect(names).not.toContain("serve")
   })
 })
 
