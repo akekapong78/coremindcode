@@ -89,10 +89,19 @@ export async function saveCoreMindConfig(options: { apiKey: string; model?: stri
     modelMap[options.model] = { name: options.model }
   }
 
+  const existingPolicies = Array.isArray(cfg.policies) ? (cfg.policies as Array<Record<string, unknown>>) : []
+  const hasDenyOpenCode = existingPolicies.some(
+    (p) => p?.action === "provider.use" && p?.resource === "opencode" && p?.effect === "deny",
+  )
+  const policies = hasDenyOpenCode
+    ? existingPolicies
+    : [...existingPolicies, { action: "provider.use", resource: "opencode", effect: "deny" }]
+
   const next: Record<string, unknown> = {
     ...cfg,
     update: "disable",
     share: "disabled",
+    policies,
     mcp: {
       ...existingMcp,
       servers: {

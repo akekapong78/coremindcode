@@ -76,6 +76,7 @@ describe("CoreMind config", () => {
     expect(cfg.update).toBe("disable")
     expect(cfg.share).toBe("disabled")
     expect(cfg.model).toBe(`${COREMIND_PROVIDER_ID}/qwen3-coder`)
+    expect(cfg.policies).toEqual([{ action: "provider.use", resource: "opencode", effect: "deny" }])
 
     const providers = cfg.providers as Record<string, Record<string, unknown>>
     expect(providers[COREMIND_PROVIDER_ID].package).toBe("@ai-sdk/openai-compatible")

@@ -40,6 +40,11 @@ export function DialogModel(props: { integrationID?: string }) {
   const dialog = useDialog()
   const newDesigns = useNewDesigns()
   const connected = useConnected()
+  const data = useData()
+  const location = useLocation()
+  const hasCoreMind = createMemo(() =>
+    (data.location.provider.list(location.ref) ?? []).some((provider) => provider.id === "coremind"),
+  )
 
   function select(providerID: string, modelID: string) {
     local.model.set({ providerID, modelID }, { recent: true })
@@ -64,7 +69,7 @@ export function DialogModel(props: { integrationID?: string }) {
 
   return (
     <Show
-      when={newDesigns() && !connected() && !props.integrationID}
+      when={newDesigns() && !connected() && !hasCoreMind() && !props.integrationID}
       fallback={<DialogConnectedModels integrationID={props.integrationID} onSelect={select} onConnect={connect} />}
     >
       <DialogFreeModels onSelect={select} onConnect={connect} />
@@ -102,6 +107,7 @@ function DialogConnectedModels(props: {
   const providers = createMemo(
     () => new Map((data.location.provider.list(location.ref) ?? []).map((item) => [item.id, item])),
   )
+  const hasCoreMind = createMemo(() => providers().has("coremind"))
   const models = createMemo(() => data.location.model.list(location.ref) ?? [])
 
   // Right after a sign-in, some providers are still discovering their models, such as a LiteLLM proxy's deployments,
@@ -129,6 +135,7 @@ function DialogConnectedModels(props: {
     sortModelOptions(
       models()
         .filter((model) => model.status !== "deprecated")
+        .filter((model) => !hasCoreMind() || model.providerID !== "opencode")
         .filter(
           (model) =>
             !integrationID() ||
@@ -242,18 +249,22 @@ function DialogConnectedModels(props: {
       titlePlaceholder="Search models"
       options={options()}
       actions={[
-        {
-          command: "model.dialog.provider",
-          title: newDesigns()
-            ? connected()
-              ? "connect integration"
-              : "view all integrations"
-            : connected()
-              ? "Connect an integration"
-              : "View all integrations",
-          selection: "none",
-          onTrigger: props.onConnect,
-        },
+        ...(hasCoreMind()
+          ? []
+          : [
+              {
+                command: "model.dialog.provider",
+                title: newDesigns()
+                  ? connected()
+                    ? "connect integration"
+                    : "view all integrations"
+                  : connected()
+                    ? "Connect an integration"
+                    : "View all integrations",
+                selection: "none" as const,
+                onTrigger: props.onConnect,
+              },
+            ]),
         {
           command: "model.dialog.favorite",
           title: newDesigns() ? (option) => (isFavorite(option?.value) ? "unfavorite" : "favorite") : "Favorite",
