@@ -27,6 +27,7 @@ describe("CoreMindCode CLI", () => {
     expect(Commands.commands.setup).toBeDefined()
     expect(Commands.commands.update).toBeDefined()
     expect(Commands.commands.doctor).toBeDefined()
+    expect(Commands.commands.uninstall).toBeDefined()
     expect(Commands.commands.telegram).toBeDefined()
     expect(Commands.commands.telegram.commands.setup).toBeDefined()
     expect(Commands.commands.telegram.commands.start).toBeDefined()

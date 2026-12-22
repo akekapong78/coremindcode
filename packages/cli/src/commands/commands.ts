@@ -123,6 +123,10 @@ const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME
           Flag.withDescription("Skip confirmation prompts"),
           Flag.withDefault(false),
         ),
+        clean: Flag.Boolean("clean").pipe(
+          Flag.withDescription("Remove all config, sessions, state, binary, and PATH entries (100% clean)"),
+          Flag.withDefault(false),
+        ),
       },
     }),
     Spec.make("api", {

@@ -86,3 +86,24 @@ Set-ExecutionPolicy RemoteSigned -Scope CurrentUser -Force; if (!(Get-Command sc
 ```bash
 if ! command -v brew >/dev/null 2>&1; then /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"; fi; brew install git node python gh; git --version; gh --version; python3 --version; node --version; npx --version
 ```
+
+---
+
+## ถอนการติดตั้งแบบ Clean 100% (Clean Uninstall)
+
+ลบไฟล์ binary, User PATH, config (`opencode.json`), sessions, state และ cache ออกทั้งหมด:
+
+### Windows (PowerShell)
+```powershell
+irm https://raw.githubusercontent.com/akekapong78/coremindcode/main/uninstall.ps1 | iex
+```
+
+### macOS / Linux
+```bash
+curl -fsSL https://raw.githubusercontent.com/akekapong78/coremindcode/main/uninstall.sh | bash
+```
+
+หรือใช้คำสั่งผ่าน CLI:
+```bash
+coremindcode uninstall --clean --force
+```

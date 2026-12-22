@@ -2,6 +2,7 @@ import { confirm, intro, log, outro, spinner } from "@clack/prompts"
 import { Service } from "@opencode/client/effect/service"
 import { Global } from "@opencode/util/global"
 import { Effect, FileSystem, Schedule } from "effect"
+import { spawnSync } from "node:child_process"
 import path from "node:path"
 import { Commands } from "../commands"
 import { Runtime } from "../../framework/runtime"
@@ -108,7 +109,30 @@ export default Runtime.handler(
         ),
       )
     }
-    if (method === "curl") {
+    if (input.clean) {
+      for (const dir of [global.data, global.state, global.config, process.env.COREMIND_CONFIG_DIR]) {
+        if (!dir || !(yield* fs.exists(dir))) continue
+        yield* fs.remove(dir, { recursive: true, force: true }).pipe(
+          Effect.catch((error) => Effect.sync(() => errors.push(`${dir}: ${errorMessage(error)}`))),
+        )
+      }
+      if (process.platform === "win32") {
+        const localApp = process.env.LOCALAPPDATA
+        const installRoot = localApp ? path.join(localApp, "coremindcode") : undefined
+        if (installRoot) {
+          const binDir = path.join(installRoot, "bin")
+          const ps = `$p=[Environment]::GetEnvironmentVariable('Path','User');if($p){$n=(($p -split ';')|Where-Object{$_ -and $_.TrimEnd('\\') -ne '${binDir.replaceAll("'", "''")}'}) -join ';';if($n -ne $p){[Environment]::SetEnvironmentVariable('Path',$n,'User')}}`
+          spawnSync("powershell", ["-NoProfile", "-Command", ps], { stdio: "ignore" })
+          log.message("To finish removing the running Windows binary, run:")
+          log.info(`  Remove-Item "${installRoot}" -Recurse -Force`)
+        }
+      } else {
+        const shareDir = path.join(global.home, ".local/share/coremindcode")
+        const binLink = path.join(global.home, ".local/bin/coremindcode")
+        yield* fs.remove(binLink, { force: true }).pipe(Effect.ignore)
+        yield* fs.remove(shareDir, { recursive: true, force: true }).pipe(Effect.ignore)
+      }
+    } else if (method === "curl") {
       log.message("To finish removing the binary, run:")
       log.info(`  rm '${process.execPath.replaceAll("'", "'\\''")}'`)
     }
