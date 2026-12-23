@@ -102,6 +102,14 @@ const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME
         ),
       },
     }),
+    Spec.make("bridge", {
+      description: "Start a one-off session using a temporary CoreMind bridge URL without changing default config",
+      params: {
+        url: Argument.String("url").pipe(
+          Argument.withDescription("Temporary bridge base URL (e.g. https://xxxx.trycloudflare.com)"),
+        ),
+      },
+    }),
     Spec.make("telegram", {
       description: "Manage built-in Telegram remote bot",
       commands: [

@@ -20,6 +20,7 @@ import {
   updateCachePath,
 } from "../src/coremind/update"
 import { buildInstallCommand } from "../src/coremind/doctor"
+import { createBridgeConfig, normalizeBridgeBaseUrl } from "../src/coremind/bridge"
 
 describe("CoreMindCode CLI", () => {
   test("registers coremindcode with setup and telegram commands and without bloat", () => {
@@ -27,6 +28,7 @@ describe("CoreMindCode CLI", () => {
     expect(Commands.commands.setup).toBeDefined()
     expect(Commands.commands.update).toBeDefined()
     expect(Commands.commands.doctor).toBeDefined()
+    expect(Commands.commands.bridge).toBeDefined()
     expect(Commands.commands.uninstall).toBeDefined()
     expect(Commands.commands.telegram).toBeDefined()
     expect(Commands.commands.telegram.commands.setup).toBeDefined()
@@ -174,5 +176,34 @@ describe("CoreMind update checker", () => {
     const cmd = buildInstallCommand(["git", "nodejs-lts", "nodejs-lts", "python", "gh"])
     expect(cmd).toBeDefined()
     expect(cmd?.label).toContain("git nodejs-lts python gh")
+  })
+
+  test("normalizes bridge URL and creates isolated temporary config without mutating default", async () => {
+    expect(normalizeBridgeBaseUrl("https://abc-123.trycloudflare.com")).toBe(
+      "https://abc-123.trycloudflare.com/api/v1",
+    )
+    expect(normalizeBridgeBaseUrl("https://abc-123.trycloudflare.com/api/v1/")).toBe(
+      "https://abc-123.trycloudflare.com/api/v1",
+    )
+
+    tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "coremindcode-bridge-test-"))
+    process.env.COREMIND_CONFIG_DIR = tmpDir
+    await saveCoreMindConfig({ apiKey: "sk-bridge-999", model: "qwen3-coder" })
+
+    const bridge = await createBridgeConfig("https://temp-tunnel.trycloudflare.com")
+    try {
+      const tempCfg = JSON.parse(await fs.readFile(path.join(bridge.dir, "opencode.json"), "utf8")) as {
+        providers: { coremind: { settings: { baseURL: string; apiKey: string } } }
+      }
+      expect(tempCfg.providers.coremind.settings.baseURL).toBe("https://temp-tunnel.trycloudflare.com/api/v1")
+      expect(tempCfg.providers.coremind.settings.apiKey).toBe("sk-bridge-999")
+
+      // Default config must remain unchanged
+      const origCfg = await readConfigJson()
+      const origUrl = (origCfg.providers as Record<string, { settings: { baseURL: string } }>).coremind.settings.baseURL
+      expect(origUrl).toBe(COREMIND_BASE_URL)
+    } finally {
+      await bridge.cleanup()
+    }
   })
 })
