@@ -187,6 +187,7 @@ function DialogConnectedModels(props: {
     function toOptions(items: typeof favorites, category: string) {
       if (!showSections) return []
       return items.flatMap((item) => {
+        if (hasCoreMind() && item.providerID === "opencode") return []
         const model = models().find((model) => model.providerID === item.providerID && model.id === item.modelID)
         if (!model) return []
         const provider = providers().get(model.providerID)

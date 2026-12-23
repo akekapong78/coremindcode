@@ -55,16 +55,33 @@ coremindcode run "Create a responsive landing page in index.html"
 coremindcode doctor
 coremindcode doctor --fix
 
+# Temporary external network session via Bridge URL (does NOT alter default opencode.json)
+coremindcode bridge https://xxxx.trycloudflare.com
+
 # Check / install updates from GitHub Releases
 coremindcode update --check
 coremindcode update
+
+# List models & manage MCP servers (Playwright MCP is pre-configured)
+coremindcode models
+coremindcode mcp list
+coremindcode mcp add <name> -- <command>
 
 # Built-in Telegram Remote
 coremindcode telegram setup
 coremindcode telegram start
 coremindcode telegram status
 coremindcode telegram stop
+
+# Corporate Proxy / SSL CA fix (if hitting SELF_SIGNED_CERT_IN_CHAIN inside PEA)
+coremindcode service set env NODE_EXTRA_CA_CERTS /path/to/pea-ca.pem
+coremindcode service restart
 ```
+
+### คีย์ลัดในหน้า Interactive (TUI)
+- `/model` — สลับโมเดล CoreMind (`ctrl+f` ปักหมุด Favorite)
+- `shift+tab` — สลับโหมด Agent (`Build` / `Ask` / `Plan`)
+- `ctrl+p` — เปิด Command Palette คำสั่งทั้งหมด
 
 ---
 

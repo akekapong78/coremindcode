@@ -128,8 +128,9 @@ export async function saveCoreMindConfig(options: { apiKey: string; model?: stri
     },
   }
 
-  if (options.model) {
-    next.model = `${COREMIND_PROVIDER_ID}/${options.model}`
+  const defaultModel = options.model ?? options.models?.[0]
+  if (defaultModel) {
+    next.model = `${COREMIND_PROVIDER_ID}/${defaultModel}`
   }
 
   await writeConfigJson(next)

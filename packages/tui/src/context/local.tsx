@@ -212,13 +212,16 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
         const configured = configuredModel()
         if (configured && isModelValid(configured)) return configured
 
+        const hasCoreMind = models()?.some((m) => m.providerID === "coremind") ?? false
+
         for (const item of preferences.recent) {
+          if (hasCoreMind && item.providerID === "opencode") continue
           if (isModelValid(item)) {
             return item
           }
         }
 
-        const model = models()?.[0]
+        const model = (hasCoreMind ? models()?.find((m) => m.providerID === "coremind") : undefined) ?? models()?.[0]
         if (!model) return undefined
         return {
           providerID: model.providerID,
