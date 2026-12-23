@@ -74,7 +74,7 @@ coremindcode telegram status
 coremindcode telegram stop
 
 # Corporate Proxy / SSL CA fix (if hitting SELF_SIGNED_CERT_IN_CHAIN inside PEA)
-coremindcode service set env NODE_EXTRA_CA_CERTS /path/to/pea-ca.pem
+coremindcode service set env NODE_EXTRA_CA_CERTS /path/to/cert-ca.pem
 coremindcode service restart
 ```
 
