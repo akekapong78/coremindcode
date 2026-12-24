@@ -18,8 +18,9 @@ jobs:
             target: windows-x64
             src: packages/cli/dist/cli-windows-x64/bin/coremindcode.exe
             asset: coremindcode-windows-x64.exe
-          - os: macos-latest
+          - os: ubuntu-latest
             target: darwin-arm64
+            opencode_target: darwin-arm64
             src: packages/cli/dist/cli-darwin-arm64/bin/coremindcode
             asset: coremindcode-darwin-arm64
           - os: ubuntu-latest
@@ -35,11 +36,17 @@ jobs:
       - run: bun install
       - name: Build binary
         shell: bash
+        env:
+          OPENCODE_TARGET: ${{ matrix.opencode_target }}
         run: |
           if [[ "${GITHUB_REF_NAME:-}" == v* ]]; then
             export OPENCODE_VERSION="${GITHUB_REF_NAME#v}"
           fi
-          bun run --cwd packages/cli build -- --single --skip-install --skip-web-ui --skip-ripgrep
+          if [[ -n "${OPENCODE_TARGET:-}" ]]; then
+            bun run --cwd packages/cli build -- --skip-web-ui --skip-ripgrep
+          else
+            bun run --cwd packages/cli build -- --single --skip-install --skip-web-ui --skip-ripgrep
+          fi
       - name: Stage release asset
         shell: bash
         run: |
