@@ -232,3 +232,35 @@ export async function sendLongMessage(botToken: string, chatId: number, text: st
     })
   }
 }
+
+export async function downloadTelegramFile(
+  botToken: string,
+  fileId: string,
+  destDir: string,
+  originalName?: string,
+): Promise<string | undefined> {
+  try {
+    const info = await tgApi<{ file_path?: string }>(botToken, "getFile", { file_id: fileId }, 15_000)
+    const filePath = info.result?.file_path
+    if (!info.ok || !filePath) return undefined
+
+    const res = await fetch(`https://api.telegram.org/file/bot${botToken}/${filePath}`)
+    if (!res.ok) return undefined
+
+    await fs.mkdir(destDir, { recursive: true })
+    const ext = path.extname(originalName || filePath) || ".bin"
+    const base = originalName
+      ? path
+          .basename(originalName, path.extname(originalName))
+          .replace(/[\\/*?:"<>|\s]+/g, "_")
+          .slice(0, 40)
+      : "tg_file"
+    const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19)
+    const localPath = path.join(destDir, `${base}_${stamp}${ext}`)
+    const buf = Buffer.from(await res.arrayBuffer())
+    await fs.writeFile(localPath, buf)
+    return localPath
+  } catch {
+    return undefined
+  }
+}
