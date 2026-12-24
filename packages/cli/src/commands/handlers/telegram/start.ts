@@ -14,6 +14,7 @@ import {
   readRunningTelegramPid,
   readTelegramConfig,
   sendLongMessage,
+  startWindowsScheduledTask,
   telegramDir,
   telegramLogPath,
   telegramPidPath,
@@ -103,6 +104,28 @@ export default Runtime.handler(Commands.commands.telegram.commands.start, ({ for
       }
 
       await fs.mkdir(telegramDir(), { recursive: true })
+
+      const waitForPid = async (timeoutMs: number) => {
+        const deadline = Date.now() + timeoutMs
+        while (Date.now() < deadline) {
+          const pid = await readRunningTelegramPid()
+          if (pid) return pid
+          await new Promise((r) => setTimeout(r, 250))
+        }
+        return undefined
+      }
+
+      if (process.platform === "win32" && autoStart.ok && startWindowsScheduledTask()) {
+        const taskPid = await waitForPid(5000)
+        if (taskPid) {
+          process.stdout.write(`Telegram bot started in background (PID ${taskPid})\n`)
+          process.stdout.write(`Workdir: ${config.workdir}\n`)
+          process.stdout.write(`Log: ${telegramLogPath()}\n`)
+          process.stdout.write(`Auto-start on login: enabled (${autoStart.detail})\n`)
+          return
+        }
+      }
+
       const args = getCliCommandArgs(["telegram", "start", "--foreground"])
       const logFd = fsSync.openSync(telegramLogPath(), "a")
       try {
@@ -115,8 +138,7 @@ export default Runtime.handler(Commands.commands.telegram.commands.start, ({ for
         })
         child.unref()
 
-        await new Promise((r) => setTimeout(r, 600))
-        const pid = (await readRunningTelegramPid()) ?? child.pid
+        const pid = (await waitForPid(3000)) ?? child.pid
         if (!pid || !isPidAlive(pid)) {
           process.stderr.write(`Failed to start Telegram bot in background. Check log: ${telegramLogPath()}\n`)
           process.exitCode = 1

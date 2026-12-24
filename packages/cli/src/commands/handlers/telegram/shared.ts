@@ -158,6 +158,16 @@ WantedBy=default.target
   return { ok: false, detail: `Unsupported platform: ${process.platform}` }
 }
 
+export function startWindowsScheduledTask(): boolean {
+  if (process.platform !== "win32") return false
+  const res = spawnSync(
+    "powershell",
+    ["-NoProfile", "-Command", `Start-ScheduledTask -TaskName ${psSingleQuote(WINDOWS_TASK_NAME)}`],
+    { encoding: "utf8", windowsHide: true },
+  )
+  return res.status === 0
+}
+
 export async function isAutoStartEnabled(): Promise<boolean> {
   if (process.platform === "win32") {
     const res = spawnSync("schtasks", ["/Query", "/TN", WINDOWS_TASK_NAME], {
