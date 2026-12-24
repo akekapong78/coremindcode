@@ -201,7 +201,7 @@ const processEffect = Effect.fnUntraced(function* (options: Options) {
                   ? `Managed service port ${port} on ${hostname} is already in use by ${owner ?? "another process"}. ` +
                     PortOwner.remedy(owner)
                   : `Managed service port ${port} on ${hostname} is in a range Windows reserves (${range}). ` +
-                    "Configure another port with `opencode service set port <port>` and start the service again.",
+                    "Configure another port with `coremindcode service set port <port>` and start the service again.",
                 { cause: error },
               ),
             )
