@@ -68,6 +68,7 @@ import { PermissionProvider } from "./context/permission"
 import { DialogModel, openAfterSignIn } from "./component/dialog-model"
 import { useConnected } from "./component/use-connected"
 import { DialogMcp } from "./component/dialog-mcp"
+import { DialogEnv } from "./component/dialog-env"
 import { DialogUsage } from "./component/usage"
 import { DialogStatus } from "./component/dialog-status"
 import { DialogConfig } from "./component/dialog-config"
@@ -1025,6 +1026,15 @@ function App() {
         slash: { name: "mcps" },
         run: () => {
           dialog.replace(() => <DialogMcp />)
+        },
+      },
+      {
+        name: "env.manage",
+        title: "Environment variables",
+        category: "System",
+        slash: { name: "env", aliases: ["secrets"] },
+        run: () => {
+          dialog.replace(() => <DialogEnv />)
         },
       },
       {

@@ -15,7 +15,8 @@ const SecretEntry = Schema.Struct({
 const formatSecrets = (entries: ReadonlyArray<typeof SecretEntry.Type>) =>
   [
     "<env-secrets>",
-    "The following environment secrets are configured and injected automatically into shell command process.env (values are hidden and best-effort scrubbed from tool output):",
+    "The following environment variables are configured by the user and injected automatically into shell command process.env (values are hidden and best-effort scrubbed from tool output).",
+    "Always reference these variable names (e.g. $VAR_NAME, $env:VAR_NAME, or process.env.VAR_NAME) when needed instead of asking the user for their values:",
     ...entries.map((entry) => `  - ${entry.name} (${entry.scope})`),
     "</env-secrets>",
   ].join("\n")

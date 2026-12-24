@@ -110,6 +110,17 @@ const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME
         ),
       },
     }),
+    Spec.make("env", {
+      description: "Manage encrypted environment variables (CRUD) for AI sessions without exposing values",
+      globalFlags: ServerFlags,
+      params: {
+        list: Flag.Boolean("list").pipe(
+          Flag.withAlias("l"),
+          Flag.withDescription("List configured environment variable names and exit"),
+          Flag.withDefault(false),
+        ),
+      },
+    }),
     Spec.make("telegram", {
       description: "Manage built-in Telegram remote bot",
       commands: [

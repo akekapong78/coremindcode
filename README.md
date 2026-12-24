@@ -8,6 +8,7 @@ Clean, lightweight coding agent CLI built on OpenCode for PEA developers and tra
 - **Auto Version Check & Self-Update:** Checks GitHub Releases every 24h and updates in-place with `coremindcode update`.
 - **Skills & MCP Ready:** Supports `SKILL.md` skills (`~/.claude/skills/`, `.claude/skills/`, `.opencode/skills/`) and MCP servers.
 - **Built-in Telegram Remote:** Control your coding agent remotely via Telegram (`coremindcode telegram setup` / `start`).
+- **Write-Only Env Variables:** Manage secrets safely via `coremindcode env` (or `/env` in TUI). AI only sees variable names and automatically references them via `process.env` / `$VAR_NAME` without exposing values.
 - **Clean & Safe:** Session sharing, OpenCode web/remote servers, auto-update, and third-party provider clutter are removed.
 
 ---
@@ -67,6 +68,10 @@ coremindcode models
 coremindcode mcp list
 coremindcode mcp add <name> -- <command>
 
+# Manage encrypted environment variables (CRUD) safely without exposing values to AI
+coremindcode env
+coremindcode env --list
+
 # Built-in Telegram Remote
 coremindcode telegram setup
 coremindcode telegram start
@@ -79,9 +84,15 @@ coremindcode service restart
 ```
 
 ### คีย์ลัดในหน้า Interactive (TUI)
+- `/env` (หรือ `/secrets`) — จัดการตัวแปร Environment Variables (เพิ่ม/แก้ไข/ลบ) แบบซ่อนค่าจริง
 - `/model` — สลับโมเดล CoreMind (`ctrl+f` ปักหมุด Favorite)
 - `shift+tab` — สลับโหมด Agent (`Build` / `Ask` / `Plan`)
 - `ctrl+p` — เปิด Command Palette คำสั่งทั้งหมด
+
+### การใช้งาน Environment Variables อย่างปลอดภัย (`coremindcode env` / `/env`)
+1. รัน `coremindcode env` ใน Terminal หรือพิมพ์ `/env` ภายในหน้าแชท (หรือเลือก **Environment variables** ใน `ctrl+p`)
+2. เพิ่มชื่อตัวแปร (เช่น `LINE_TOKEN`, `DB_PASSWORD`) เลือกขอบเขต (`global` ใช้ได้ทุกโปรเจกต์ หรือ `project` เฉพาะโปรเจกต์นี้) แล้วกรอกค่า
+3. ระบบจะเก็บค่าแบบ Write-only ในเครื่อง — **AI จะจำเฉพาะชื่อตัวแปร** และเรียกใช้ผ่าน `process.env` / `$VAR_NAME` อัตโนมัติในคำสั่งถัดไปโดยไม่ถามค่าจริงซ้ำ และซ่อนค่าจริงออกจาก output ของ tool ให้อัตโนมัติ
 
 ---
 
