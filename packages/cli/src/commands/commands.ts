@@ -47,18 +47,6 @@ const PermissionParams = {
   ),
 }
 
-const LoginParams = {
-  target: Argument.String("target").pipe(
-    Argument.withDescription("Integration ID, name, or well-known provider URL"),
-    Argument.optional,
-  ),
-  method: Flag.String("method").pipe(Flag.withDescription("Authentication method ID"), Flag.optional),
-  answer: Flag.String("answer").pipe(
-    Flag.withDescription("Provider form answer (key=value; repeat for multiple fields)"),
-    Flag.atMost(100),
-  ),
-}
-
 const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME : "coremindcode", {
   description: "CoreMindCode — PEA AI Coding Agent",
   params: {
@@ -147,131 +135,6 @@ const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME
           Flag.withDefault(false),
         ),
       },
-    }),
-    Spec.make("api", {
-      description: "Make a request to the running server",
-      globalFlags: ServerFlags,
-      params: {
-        request: Argument.String("operation | method path").pipe(
-          Argument.withDescription("OpenAPI operation ID, or an HTTP method followed by a path"),
-          Argument.variadic({ min: 1, max: 2 }),
-        ),
-        data: Flag.String("data").pipe(Flag.withAlias("d"), Flag.withDescription("Request body"), Flag.optional),
-        header: Flag.String("header").pipe(
-          Flag.withAlias("H"),
-          Flag.withDescription("Request header in name:value form"),
-          Flag.atMost(100),
-        ),
-        param: Flag.KeyValuePair("param").pipe(Flag.withDescription("OpenAPI path or query parameter"), Flag.optional),
-      },
-    }),
-    Spec.make("debug", {
-      description: "Debugging and troubleshooting tools",
-      commands: [
-        Spec.make("agents", { description: "List all agents", globalFlags: ServerFlags }),
-        Spec.make("config", { description: "List configuration sources", globalFlags: ServerFlags }),
-        Spec.make("heap-dump", {
-          description: "Write a heap snapshot of the running server and print its path",
-          globalFlags: [Server],
-          params: {
-            directory: Flag.String("directory").pipe(
-              Flag.withDescription("Directory to write the snapshot into instead of the server's log directory"),
-              Flag.optional,
-            ),
-          },
-        }),
-        Spec.make("paths", {
-          description: "Show global paths (data, config, cache, state)",
-          params: {
-            name: Argument.Literals("name", [
-              "db",
-              "home",
-              "data",
-              "config",
-              "cache",
-              "state",
-              "tmp",
-              "bin",
-              "log",
-              "repos",
-            ]).pipe(
-              Argument.withDescription(
-                "Print only one path: db, home, data, config, cache, state, tmp, bin, log, repos",
-              ),
-              Argument.optional,
-            ),
-          },
-        }),
-      ],
-    }),
-    Spec.make("auth", {
-      description: "manage integrations and credentials",
-      globalFlags: ServerFlags,
-      commands: [
-        Spec.make("list", {
-          description: "list integrations and credentials",
-          params: {
-            format: Flag.Literals("format", ["default", "json"]).pipe(
-              Flag.withDescription("Output format"),
-              Flag.withDefault("default"),
-            ),
-          },
-        }),
-        Spec.make("login", {
-          description: "connect an integration",
-          params: LoginParams,
-        }),
-        Spec.make("logout", {
-          description: "log out of a saved account",
-          params: {
-            target: Argument.String("target").pipe(
-              Argument.withDescription("Integration ID or name"),
-              Argument.optional,
-            ),
-            credential: Argument.String("credential").pipe(
-              Argument.withDescription("Credential ID or label (opens an account picker when omitted)"),
-              Argument.optional,
-            ),
-          },
-        }),
-        Spec.make("export", {
-          description: "print stored credentials, including secrets, as JSON",
-          params: {
-            target: Argument.String("target").pipe(
-              Argument.withDescription("Integration ID or name (exports every integration when omitted)"),
-              Argument.optional,
-            ),
-          },
-        }),
-        Spec.make("import", {
-          description: "import credentials exported by auth export",
-          params: {
-            file: Argument.String("file").pipe(
-              Argument.withDescription("JSON file to import (reads stdin when omitted)"),
-              Argument.optional,
-            ),
-          },
-        }),
-        Spec.make("switch", {
-          description: "switch the active account for an integration",
-          params: {
-            target: Argument.String("target").pipe(
-              Argument.withDescription("Integration ID or name"),
-              Argument.optional,
-            ),
-            credential: Argument.String("credential").pipe(
-              Argument.withDescription("Credential ID or label (opens an account picker when omitted)"),
-              Argument.optional,
-            ),
-          },
-        }),
-      ],
-    }),
-    Spec.make("login", {
-      description: "Connect an integration (alias for auth login)",
-      hidden: true,
-      globalFlags: ServerFlags,
-      params: LoginParams,
     }),
     Spec.make("mcp", {
       description: "Manage MCP (Model Context Protocol) servers",
@@ -397,42 +260,6 @@ const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME
           Flag.withDefault(5),
         ),
         json: Flag.Boolean("json").pipe(Flag.withDescription("Output statistics as JSON"), Flag.withDefault(false)),
-      },
-    }),
-    Spec.make("mini", {
-      description: "Start the minimal interactive interface",
-      globalFlags: ServerFlags,
-      params: {
-        continue: Flag.Boolean("continue").pipe(
-          Flag.withAlias("c"),
-          Flag.withDescription("Continue the last session"),
-          Flag.withDefault(false),
-        ),
-        session: Flag.String("session").pipe(
-          Flag.withAlias("s"),
-          Flag.withDescription("Session ID to continue, or to create if it does not exist"),
-          Flag.optional,
-        ),
-        fork: Flag.Boolean("fork").pipe(
-          Flag.withDescription("Fork the session when continuing"),
-          Flag.withDefault(false),
-        ),
-        replay: Flag.Boolean("replay").pipe(
-          Flag.withDescription("Restore session history on resume and resize (disable with --no-replay)"),
-          Flag.optional,
-        ),
-        replayLimit: Flag.Int("replay-limit").pipe(
-          Flag.withDescription("Limit replay to the newest N messages (default: 200)"),
-          Flag.optional,
-        ),
-        model: Flag.String("model").pipe(
-          Flag.withAlias("m"),
-          Flag.withDescription("Model to use in the format provider/model"),
-          Flag.optional,
-        ),
-        agent: Flag.String("agent").pipe(Flag.withDescription("Agent to use"), Flag.optional),
-        prompt: Flag.String("prompt").pipe(Flag.withAlias("p"), Flag.withDescription("Prompt to use"), Flag.optional),
-        demo: Flag.Boolean("demo").pipe(Flag.withDefault(false), Flag.withHidden),
       },
     }),
     Spec.make("run", {

@@ -50,7 +50,6 @@ import {
   type TuiApp,
 } from "./context/runtime"
 import { DialogProvider, useDialog } from "./ui/dialog"
-import { DialogIntegration } from "./component/dialog-integration"
 import { ErrorComponent } from "./component/error-component"
 import { PluginRouteMissing } from "./component/plugin-route-missing"
 import { EditorContextProvider } from "./context/editor"
@@ -65,17 +64,12 @@ import { SessionTabsProvider, useSessionTabs } from "./context/session-tabs"
 import { LocationProvider, useLocation } from "./context/location"
 import { LocalProvider, useLocal } from "./context/local"
 import { PermissionProvider } from "./context/permission"
-import { DialogModel, openAfterSignIn } from "./component/dialog-model"
-import { useConnected } from "./component/use-connected"
+import { DialogModel } from "./component/dialog-model"
 import { DialogMcp } from "./component/dialog-mcp"
 import { DialogEnv } from "./component/dialog-env"
-import { DialogUsage } from "./component/usage"
 import { DialogStatus } from "./component/dialog-status"
 import { DialogConfig } from "./component/dialog-config"
 import { DialogDebug } from "./component/dialog-debug"
-import { DialogPair } from "./component/dialog-pair"
-import { DialogHighlights } from "./component/dialog-highlights"
-import { claim } from "./util/highlights"
 import { DialogThemeList } from "./component/dialog-theme-list"
 import { DialogHelp } from "./ui/dialog-help"
 import { DialogAgent } from "./component/dialog-agent"
@@ -780,31 +774,6 @@ function App() {
       .catch(failStartup)
   })
 
-  // Opens the release highlights once after an update, but only into an idle home screen during startup.
-  const storage = useStorage()
-  const paths = useTuiPaths()
-  let highlighted = false
-  createEffect(() => {
-    if (highlighted || !plugins.ready() || client.connection.status() !== "connected") return
-    highlighted = true
-    const items = app.highlights ?? []
-    if (config.data.highlights === false) return
-    if (route.data.type !== "home" || dialog.stack.length > 0 || promptRef.current?.current.text) return
-    if (args.prompt || args.continue || args.sessionID || args.newSessionID) return
-    if (process.env.OPENCODE_DRIVE || process.env.OPENCODE_STORY || process.env.OPENCODE_ROUTE) return
-    void claim(storage, {
-      version: app.version,
-      count: items.length,
-      history: existsSync(path.join(paths.state, "prompt-history.jsonl")),
-    })
-      .then((show) => {
-        if (show && dialog.stack.length === 0)
-          dialog.replace(() => <DialogHighlights version={app.version} items={items} />)
-      })
-      .catch(toast.error)
-  })
-
-  const connected = useConnected()
   const appCommands = createMemo(() =>
     [
       {
@@ -1011,15 +980,6 @@ function App() {
         },
       },
       {
-        name: "usage.show",
-        title: "View usage",
-        category: "Agent",
-        slash: { name: "usage" },
-        run: () => {
-          dialog.replace(() => <DialogUsage />)
-        },
-      },
-      {
         name: "mcp.list",
         title: "MCP servers",
         category: "Agent",
@@ -1081,29 +1041,6 @@ function App() {
         },
       },
       {
-        name: "provider.connect",
-        title: "Connect an integration",
-        suggested: !connected(),
-        slash: { name: "connect", aliases: ["login", "auth"] },
-        run: () => {
-          dialog.replace(() => (
-            <DialogIntegration onConnected={(integrationID) => openAfterSignIn(local, dialog, integrationID)} />
-          ))
-        },
-        category: "Integration",
-      },
-      ...(app.highlights?.length
-        ? [
-            {
-              name: "opencode.highlights",
-              title: "Show release highlights",
-              slash: { name: "highlights" },
-              run: () => dialog.replace(() => <DialogHighlights version={app.version} items={app.highlights ?? []} />),
-              category: "System",
-            },
-          ]
-        : []),
-      {
         name: "opencode.settings",
         title: "Open settings",
         suggested: true,
@@ -1133,15 +1070,6 @@ function App() {
             },
           ]
         : []),
-      {
-        name: "server.pair",
-        title: "Pair device",
-        slash: { name: "pair", aliases: ["web"] },
-        run: () => {
-          dialog.replace(() => <DialogPair />)
-        },
-        category: "System",
-      },
       ...(client.restart
         ? [
             {
@@ -1225,15 +1153,6 @@ function App() {
         slash: { name: "help" },
         run: () => {
           dialog.replace(() => <DialogHelp />)
-        },
-        category: "System",
-      },
-      {
-        name: "docs.open",
-        title: "Open docs",
-        run: () => {
-          openUrl("https://opencode.ai/docs").catch(() => {})
-          dialog.clear()
         },
         category: "System",
       },
