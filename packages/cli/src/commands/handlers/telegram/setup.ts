@@ -1,10 +1,9 @@
-import { confirm, intro, note, outro, password, spinner, text } from "@clack/prompts"
+import { intro, note, outro, password, spinner, text } from "@clack/prompts"
 import { Effect } from "effect"
-import { spawnSync } from "node:child_process"
 import path from "node:path"
 import { Commands } from "../../commands"
 import { Runtime } from "../../../framework/runtime"
-import { readTelegramConfig, tgApi, writeTelegramConfig } from "./shared"
+import { ensureAutoStart, readTelegramConfig, tgApi, writeTelegramConfig } from "./shared"
 
 export default Runtime.handler(Commands.commands.telegram.commands.setup, () =>
   Effect.promise(async () => {
@@ -81,27 +80,13 @@ export default Runtime.handler(Commands.commands.telegram.commands.setup, () =>
       model: existing?.model,
     })
 
-    if (process.platform === "win32") {
-      const registerTask = await confirm({
-        message: "ต้องการตั้งค่าให้รันอัตโนมัติใน Background เมื่อเปิดเครื่อง (User-space Task Scheduler) ไหม?",
-        initialValue: false,
-      })
-      if (registerTask === true) {
-        const exe = process.execPath
-        const cmd = `"${exe}" telegram start`
-        const res = spawnSync(
-          "schtasks",
-          ["/Create", "/F", "/SC", "ONLOGON", "/TN", "CoreMindCode-TelegramBot", "/TR", cmd],
-          { encoding: "utf8" },
-        )
-        if (res.status === 0) {
-          note("ลงทะเบียน Task 'CoreMindCode-TelegramBot' สำเร็จ (ไม่ต้องใช้สิทธิ์ Admin)", "Auto-Start")
-        } else {
-          note(`ไม่สามารถลงทะเบียน Task ได้: ${res.stderr || res.stdout}`, "Auto-Start")
-        }
-      }
+    const autoStart = await ensureAutoStart()
+    if (autoStart.ok) {
+      note(`เปิดใช้งาน Auto-Start อัตโนมัติแล้ว (${autoStart.detail})`, "Auto-Start")
+    } else {
+      note(`ไม่สามารถตั้งค่า Auto-Start อัตโนมัติได้: ${autoStart.detail}`, "Auto-Start")
     }
 
-    outro('ตั้งค่าเสร็จสิ้น! รัน "coremindcode telegram start" เพื่อเริ่มใช้งาน Remote ผ่าน Telegram')
+    outro('ตั้งค่าเสร็จสิ้น! รัน "coremindcode telegram start" เพื่อเริ่มทำงานใน Background ได้เลย')
   }),
 )

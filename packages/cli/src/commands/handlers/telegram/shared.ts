@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process"
 import fs from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
@@ -19,6 +20,164 @@ export function telegramConfigPath() {
 
 export function telegramPidPath() {
   return path.join(telegramDir(), "telegram.pid")
+}
+
+export function telegramLogPath() {
+  return path.join(telegramDir(), "telegram-bot.log")
+}
+
+export function isPidAlive(pid: number): boolean {
+  if (!Number.isFinite(pid) || pid <= 0) return false
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch {
+    return false
+  }
+}
+
+export async function readRunningTelegramPid(): Promise<number | undefined> {
+  try {
+    const raw = await fs.readFile(telegramPidPath(), "utf8")
+    const pid = Number(raw.trim())
+    if (isPidAlive(pid)) return pid
+  } catch {}
+  return undefined
+}
+
+const WINDOWS_TASK_NAME = "CoreMindCode-TelegramBot"
+const MACOS_LABEL = "com.coremindcode.telegram"
+const LINUX_SERVICE = "coremindcode-telegram.service"
+
+function isBunRuntime(): boolean {
+  const base = path.basename(process.execPath).toLowerCase()
+  return base === "bun" || base === "bun.exe"
+}
+
+export function getCliCommandArgs(extra: string[]): string[] {
+  const isScript =
+    isBunRuntime() &&
+    Boolean(process.argv[1]?.endsWith(".ts") || process.argv[1]?.endsWith(".js"))
+  return isScript ? [process.argv[1], ...extra] : extra
+}
+
+function psSingleQuote(value: string): string {
+  return `'${value.replace(/'/g, "''")}'`
+}
+
+export async function ensureAutoStart(): Promise<{ ok: boolean; detail: string }> {
+  const exe = process.execPath
+  const args = getCliCommandArgs(["telegram", "start"])
+
+  if (process.platform === "win32") {
+    const argString = args.map((a) => (a.includes(" ") ? `"${a}"` : a)).join(" ")
+    const psScript = [
+      `$action = New-ScheduledTaskAction -Execute ${psSingleQuote(exe)} -Argument ${psSingleQuote(argString)} -WorkingDirectory ${psSingleQuote(os.homedir())}`,
+      `$trigger = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME`,
+      `$settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Hours 0) -StartWhenAvailable -DontStopIfGoingOnBatteries -AllowStartIfOnBatteries`,
+      `Unregister-ScheduledTask -TaskName ${psSingleQuote(WINDOWS_TASK_NAME)} -Confirm:$false -ErrorAction SilentlyContinue`,
+      `Register-ScheduledTask -TaskName ${psSingleQuote(WINDOWS_TASK_NAME)} -Action $action -Trigger $trigger -Settings $settings -Description 'CoreMindCode Telegram Remote Bot' | Out-Null`,
+    ].join("; ")
+
+    const res = spawnSync("powershell", ["-NoProfile", "-Command", psScript], {
+      encoding: "utf8",
+      windowsHide: true,
+    })
+    if (res.status === 0) {
+      return { ok: true, detail: `Task Scheduler '${WINDOWS_TASK_NAME}'` }
+    }
+    return { ok: false, detail: (res.stderr || res.stdout || "Register-ScheduledTask failed").trim() }
+  }
+
+  if (process.platform === "darwin") {
+    const plistDir = path.join(os.homedir(), "Library", "LaunchAgents")
+    const plistPath = path.join(plistDir, `${MACOS_LABEL}.plist`)
+    const programArgs = [exe, ...getCliCommandArgs(["telegram", "start", "--foreground"])]
+      .map((a) => `    <string>${a}</string>`)
+      .join("\n")
+    const plist = `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>${MACOS_LABEL}</string>
+  <key>ProgramArguments</key>
+  <array>
+${programArgs}
+  </array>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>StandardOutPath</key>
+  <string>${telegramLogPath()}</string>
+  <key>StandardErrorPath</key>
+  <string>${telegramLogPath()}</string>
+</dict>
+</plist>
+`
+    await fs.mkdir(plistDir, { recursive: true })
+    await fs.writeFile(plistPath, plist, "utf8")
+    spawnSync("launchctl", ["unload", plistPath], { encoding: "utf8" })
+    const res = spawnSync("launchctl", ["load", "-w", plistPath], { encoding: "utf8" })
+    if (res.status === 0) {
+      return { ok: true, detail: `LaunchAgent '${MACOS_LABEL}'` }
+    }
+    return { ok: false, detail: (res.stderr || res.stdout || "launchctl failed").trim() }
+  }
+
+  if (process.platform === "linux") {
+    const unitDir = path.join(os.homedir(), ".config", "systemd", "user")
+    const unitPath = path.join(unitDir, LINUX_SERVICE)
+    const execStart = [exe, ...getCliCommandArgs(["telegram", "start", "--foreground"])]
+      .map((a) => (a.includes(" ") ? `"${a}"` : a))
+      .join(" ")
+    const unit = `[Unit]
+Description=CoreMindCode Telegram Remote Bot
+After=network-online.target
+
+[Service]
+Type=simple
+ExecStart=${execStart}
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=default.target
+`
+    await fs.mkdir(unitDir, { recursive: true })
+    await fs.writeFile(unitPath, unit, "utf8")
+    spawnSync("systemctl", ["--user", "daemon-reload"], { encoding: "utf8" })
+    const res = spawnSync("systemctl", ["--user", "enable", LINUX_SERVICE], { encoding: "utf8" })
+    if (res.status === 0) {
+      return { ok: true, detail: `systemd user service '${LINUX_SERVICE}'` }
+    }
+    return { ok: false, detail: (res.stderr || res.stdout || "systemctl failed").trim() }
+  }
+
+  return { ok: false, detail: `Unsupported platform: ${process.platform}` }
+}
+
+export async function isAutoStartEnabled(): Promise<boolean> {
+  if (process.platform === "win32") {
+    const res = spawnSync("schtasks", ["/Query", "/TN", WINDOWS_TASK_NAME], {
+      encoding: "utf8",
+      windowsHide: true,
+    })
+    return res.status === 0
+  }
+  if (process.platform === "darwin") {
+    const plistPath = path.join(os.homedir(), "Library", "LaunchAgents", `${MACOS_LABEL}.plist`)
+    return fs.access(plistPath).then(
+      () => true,
+      () => false,
+    )
+  }
+  if (process.platform === "linux") {
+    const res = spawnSync("systemctl", ["--user", "is-enabled", LINUX_SERVICE], { encoding: "utf8" })
+    return res.status === 0
+  }
+  return false
 }
 
 export async function readTelegramConfig(): Promise<TelegramConfig | undefined> {

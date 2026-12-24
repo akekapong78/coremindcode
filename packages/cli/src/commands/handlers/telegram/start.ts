@@ -1,10 +1,22 @@
 import { Effect } from "effect"
 import { spawn } from "node:child_process"
+import fsSync from "node:fs"
 import fs from "node:fs/promises"
 import path from "node:path"
 import { Commands } from "../../commands"
 import { Runtime } from "../../../framework/runtime"
-import { readTelegramConfig, sendLongMessage, telegramDir, telegramPidPath, tgApi } from "./shared"
+import {
+  ensureAutoStart,
+  getCliCommandArgs,
+  isPidAlive,
+  readRunningTelegramPid,
+  readTelegramConfig,
+  sendLongMessage,
+  telegramDir,
+  telegramLogPath,
+  telegramPidPath,
+  tgApi,
+} from "./shared"
 
 interface TgUpdate {
   update_id: number
@@ -17,8 +29,7 @@ interface TgUpdate {
 
 function runPrompt(workdir: string, prompt: string, model?: string): Promise<string> {
   return new Promise((resolve) => {
-    const isBunScript = process.argv[1]?.endsWith(".ts") || process.argv[1]?.endsWith(".js")
-    const args = isBunScript ? [process.argv[1], "run"] : ["run"]
+    const args = getCliCommandArgs(["run"])
     if (model) args.push("--model", model)
     args.push(prompt)
 
@@ -26,6 +37,7 @@ function runPrompt(workdir: string, prompt: string, model?: string): Promise<str
       cwd: workdir,
       stdio: ["ignore", "pipe", "pipe"],
       env: process.env,
+      windowsHide: true,
     })
 
     let stdout = ""
@@ -47,12 +59,56 @@ function runPrompt(workdir: string, prompt: string, model?: string): Promise<str
   })
 }
 
-export default Runtime.handler(Commands.commands.telegram.commands.start, () =>
+export default Runtime.handler(Commands.commands.telegram.commands.start, ({ foreground }) =>
   Effect.promise(async () => {
     const config = await readTelegramConfig()
     if (!config) {
       process.stderr.write('Telegram is not configured yet. Run "coremindcode telegram setup" first.\n')
       process.exitCode = 1
+      return
+    }
+
+    if (!foreground) {
+      const autoStart = await ensureAutoStart()
+      const existingPid = await readRunningTelegramPid()
+      if (existingPid) {
+        process.stdout.write(`Telegram bot is already running in background (PID ${existingPid})\n`)
+        process.stdout.write(
+          `Auto-start on login: ${autoStart.ok ? `enabled (${autoStart.detail})` : `failed (${autoStart.detail})`}\n`,
+        )
+        return
+      }
+
+      await fs.mkdir(telegramDir(), { recursive: true })
+      const args = getCliCommandArgs(["telegram", "start", "--foreground"])
+      const logFd = fsSync.openSync(telegramLogPath(), "a")
+      try {
+        const child = spawn(process.execPath, args, {
+          cwd: config.workdir,
+          detached: true,
+          windowsHide: true,
+          stdio: ["ignore", logFd, logFd],
+          env: process.env,
+        })
+        child.unref()
+
+        await new Promise((r) => setTimeout(r, 600))
+        const pid = (await readRunningTelegramPid()) ?? child.pid
+        if (!pid || !isPidAlive(pid)) {
+          process.stderr.write(`Failed to start Telegram bot in background. Check log: ${telegramLogPath()}\n`)
+          process.exitCode = 1
+          return
+        }
+
+        process.stdout.write(`Telegram bot started in background (PID ${pid})\n`)
+        process.stdout.write(`Workdir: ${config.workdir}\n`)
+        process.stdout.write(`Log: ${telegramLogPath()}\n`)
+        process.stdout.write(
+          `Auto-start on login: ${autoStart.ok ? `enabled (${autoStart.detail})` : `failed (${autoStart.detail})`}\n`,
+        )
+      } finally {
+        fsSync.closeSync(logFd)
+      }
       return
     }
 

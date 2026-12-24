@@ -113,7 +113,15 @@ const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME
       description: "Manage built-in Telegram remote bot",
       commands: [
         Spec.make("setup", { description: "Configure Telegram Bot Token and allowed Chat IDs" }),
-        Spec.make("start", { description: "Start Telegram remote bot (long polling)" }),
+        Spec.make("start", {
+          description: "Start Telegram remote bot in background and enable auto-start",
+          params: {
+            foreground: Flag.Boolean("foreground").pipe(
+              Flag.withDescription("Run Telegram remote bot in foreground (blocking)"),
+              Flag.withDefault(false),
+            ),
+          },
+        }),
         Spec.make("status", { description: "Show Telegram remote bot status" }),
         Spec.make("stop", { description: "Stop running Telegram remote bot" }),
       ],
