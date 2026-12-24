@@ -59,6 +59,9 @@ coremindcode doctor --fix
 # Temporary external network session via Bridge URL (does NOT alter default opencode.json)
 coremindcode bridge https://xxxx.trycloudflare.com
 
+# Check current version & latest GitHub Release
+coremindcode version
+
 # Check / install updates from GitHub Releases
 coremindcode update --check
 coremindcode update
@@ -72,11 +75,12 @@ coremindcode mcp add <name> -- <command>
 coremindcode env
 coremindcode env --list
 
-# Built-in Telegram Remote
+# Built-in Telegram Remote (runs in background & auto-starts on login)
 coremindcode telegram setup
 coremindcode telegram start
 coremindcode telegram status
 coremindcode telegram stop
+# Supported Telegram commands: /help, /status, /cmd, /cwd, /model, /new, /session, /cancel
 
 # Corporate Proxy / SSL CA fix (if hitting SELF_SIGNED_CERT_IN_CHAIN inside PEA)
 coremindcode service set env NODE_EXTRA_CA_CERTS /path/to/cert-ca.pem

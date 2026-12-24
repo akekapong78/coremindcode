@@ -81,6 +81,9 @@ const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME
         ),
       },
     }),
+    Spec.make("version", {
+      description: "Show current CoreMindCode version and check latest release",
+    }),
     Spec.make("doctor", {
       description: "Check environment prerequisites (git, node, python, gh, CoreMind) and optionally install missing tools",
       params: {

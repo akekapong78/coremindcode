@@ -32,9 +32,14 @@ const CHANNEL = await (async () => {
 })()
 const IS_PREVIEW = CHANNEL !== "latest"
 
-// The release workflow's plan job owns release versions; builds only read them.
-const VERSION = (() => {
+// The release workflow sets OPENCODE_VERSION from the git tag; local builds fall back to the latest git tag.
+const VERSION = await (async () => {
   if (env.OPENCODE_VERSION) return env.OPENCODE_VERSION
+  const latestTag = await $`git describe --tags --abbrev=0`
+    .text()
+    .then((x) => x.trim().replace(/^v/i, ""))
+    .catch(() => "")
+  if (latestTag) return IS_PREVIEW ? `${latestTag}-${CHANNEL}` : latestTag
   if (!IS_PREVIEW) throw new Error("OPENCODE_VERSION is required for latest-channel builds")
   return `0.0.0-${CHANNEL}-${previewBuildNumber()}`
 })()
@@ -47,16 +52,6 @@ function previewBuildNumber() {
   return runNumber
 }
 
-const bot = ["actions-user", "opencode", "opencode-agent[bot]"]
-const teamPath = path.resolve(import.meta.dir, "../../../.github/TEAM_MEMBERS")
-const team = [
-  ...(await Bun.file(teamPath)
-    .text()
-    .then((x) => x.split(/\r?\n/).map((x) => x.trim()))
-    .then((x) => x.filter((x) => x && !x.startsWith("#")))),
-  ...bot,
-]
-
 export const Script = {
   get channel() {
     return CHANNEL
@@ -67,8 +62,5 @@ export const Script = {
   get preview() {
     return IS_PREVIEW
   },
-  get team() {
-    return team
-  },
 }
-console.log(`opencode script`, JSON.stringify(Script, null, 2))
+console.log(`coremindcode script`, JSON.stringify(Script, null, 2))

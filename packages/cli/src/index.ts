@@ -55,6 +55,7 @@ const Handlers = Runtime.handlers(Commands, {
   $: () => import("./commands/handlers/default"),
   setup: () => import("./commands/handlers/setup"),
   update: () => import("./commands/handlers/update"),
+  version: () => import("./commands/handlers/version"),
   doctor: () => import("./commands/handlers/doctor"),
   bridge: () => import("./commands/handlers/bridge"),
   env: () => import("./commands/handlers/env"),
