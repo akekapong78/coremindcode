@@ -8,6 +8,7 @@ export interface TelegramConfig {
   allowedChatIds: number[]
   workdir: string
   model?: string
+  timeoutSec?: number
 }
 
 export function telegramDir() {
@@ -200,6 +201,10 @@ export async function readTelegramConfig(): Promise<TelegramConfig | undefined> 
       allowedChatIds: parsed.allowedChatIds.map(Number).filter(Number.isFinite),
       workdir: parsed.workdir || process.cwd(),
       model: parsed.model,
+      timeoutSec:
+        typeof parsed.timeoutSec === "number" && Number.isFinite(parsed.timeoutSec) && parsed.timeoutSec >= 60
+          ? parsed.timeoutSec
+          : undefined,
     }
   } catch {
     return undefined
@@ -240,6 +245,49 @@ export async function sendLongMessage(botToken: string, chatId: number, text: st
       chat_id: chatId,
       text: clean.slice(i, i + chunkSize),
     })
+  }
+}
+
+export async function sendPhotoFile(botToken: string, chatId: number, photoPath: string, caption?: string) {
+  try {
+    const bytes = await fs.readFile(photoPath)
+    const form = new FormData()
+    form.append("chat_id", String(chatId))
+    if (caption) form.append("caption", caption.slice(0, 1024))
+    form.append("photo", new Blob([bytes]), path.basename(photoPath))
+    const res = await fetch(`https://api.telegram.org/bot${botToken}/sendPhoto`, {
+      method: "POST",
+      body: form,
+    })
+    return (await res.json()) as { ok: boolean; description?: string }
+  } catch {
+    return { ok: false }
+  }
+}
+
+export async function sendLinkedImages(botToken: string, chatId: number, text: string) {
+  if (!text) return
+  const seen = new Set<string>()
+  const imgExt = /\.(?:png|jpe?g|webp)$/i
+
+  const candidates: Array<{ file: string; caption?: string }> = []
+  for (const m of text.matchAll(/\[([^\]]*)\]\((?:file:\/\/\/|file:\/\/)?([^)\s]+)\)/gi)) {
+    let raw = (m[2] ?? "").split("#")[0].replace(/%20/g, " ")
+    if (/^\/[A-Za-z]:/.test(raw)) raw = raw.slice(1)
+    if (imgExt.test(raw)) candidates.push({ file: path.normalize(raw), caption: m[1] || undefined })
+  }
+  for (const m of text.matchAll(/([A-Za-z]:[\\/][^\s<>"'()]+?\.(?:png|jpe?g|webp))/gi)) {
+    candidates.push({ file: path.normalize(m[1]) })
+  }
+
+  for (const item of candidates) {
+    if (seen.has(item.file)) continue
+    try {
+      const stat = await fs.stat(item.file)
+      if (!stat.isFile()) continue
+      seen.add(item.file)
+      await sendPhotoFile(botToken, chatId, item.file, item.caption ?? path.basename(item.file))
+    } catch {}
   }
 }
 

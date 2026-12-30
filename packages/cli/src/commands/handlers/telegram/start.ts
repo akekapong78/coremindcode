@@ -13,14 +13,43 @@ import {
   isPidAlive,
   readRunningTelegramPid,
   readTelegramConfig,
+  sendLinkedImages,
   sendLongMessage,
   startWindowsScheduledTask,
+  telegramConfigPath,
   telegramDir,
   telegramLogPath,
   telegramPidPath,
   tgApi,
   writeTelegramConfig,
 } from "./shared"
+
+const ANSI_RE = /\x1B(?:[@-Z\\-_]|\[[0-?]*[ -/]*[@-~])/g
+const DEFAULT_RUN_TIMEOUT_MS = 1_800_000 // 30 minutes
+const HEARTBEAT_INTERVAL_MS = 8_000
+
+function stripAnsi(text: string): string {
+  return text.replace(ANSI_RE, "")
+}
+
+function formatElapsed(ms: number): string {
+  const sec = Math.max(0, Math.round(ms / 1000))
+  return sec < 60 ? `${sec} วิ` : `${Math.floor(sec / 60)} นาที ${sec % 60} วิ`
+}
+
+function compactTail(text: string, maxLen: number): string {
+  const clean = text.replace(/\s+/g, " ").trim()
+  if (!clean) return ""
+  return clean.length > maxLen ? `…${clean.slice(-maxLen)}` : clean
+}
+
+function summarizeToolEvent(toolName: string, input: unknown): string {
+  if (!input || typeof input !== "object") return toolName
+  const obj = input as Record<string, unknown>
+  const hint = obj.command ?? obj.path ?? obj.pattern ?? obj.url ?? obj.id ?? obj.query ?? ""
+  const shortHint = typeof hint === "string" ? compactTail(hint, 60) : ""
+  return shortHint ? `${toolName} (${shortHint})` : toolName
+}
 
 interface TgMessage {
   message_id: number
@@ -182,11 +211,37 @@ export default Runtime.handler(Commands.commands.telegram.commands.start, ({ for
     })
 
     const startedAt = Date.now()
+    let allowedChatIds = [...config.allowedChatIds]
     let workdir = config.workdir
     let currentModel = config.model
+    let runTimeoutMs = (config.timeoutSec ?? DEFAULT_RUN_TIMEOUT_MS / 1000) * 1000
+    let configMtimeMs = await fs
+      .stat(telegramConfigPath())
+      .then((s) => s.mtimeMs)
+      .catch(() => 0)
     let hasActiveSession = false
     let currentChild: ChildProcess | undefined
+    let currentJobStartedAt: number | undefined
     let wasCancelled = false
+
+    const maybeReloadConfig = async (): Promise<boolean> => {
+      try {
+        const stat = await fs.stat(telegramConfigPath())
+        if (stat.mtimeMs <= configMtimeMs) return true
+        configMtimeMs = stat.mtimeMs
+        const fresh = await readTelegramConfig()
+        if (!fresh) return true
+        if (fresh.botToken !== config.botToken) {
+          process.stdout.write("Detected updated botToken in telegram.json — exiting for restart.\n")
+          return false
+        }
+        allowedChatIds = [...fresh.allowedChatIds]
+        if (fresh.workdir) workdir = fresh.workdir
+        currentModel = fresh.model
+        runTimeoutMs = (fresh.timeoutSec ?? DEFAULT_RUN_TIMEOUT_MS / 1000) * 1000
+      } catch {}
+      return true
+    }
 
     await registerBotCommands(config.botToken, config.allowedChatIds)
     for (const chatId of config.allowedChatIds) {
@@ -268,19 +323,29 @@ export default Runtime.handler(Commands.commands.telegram.commands.start, ({ for
 
       const placeholder = await tgApi<{ message_id: number }>(config.botToken, "sendMessage", {
         chat_id: chatId,
-        text: "⏳ กำลังทำ...",
+        text: "⏳ รับเรื่องแล้ว กำลังเริ่มคิด...",
       }).catch(() => ({ ok: false, result: undefined }))
       const msgId = placeholder.result?.message_id
 
       wasCancelled = false
-      const runArgs = ["run", "--auto"]
+      const runStartedAt = Date.now()
+      currentJobStartedAt = runStartedAt
+
+      const runArgs = ["run", "--auto", "--format", "json", "--thinking"]
       if (hasActiveSession) runArgs.push("--continue")
       if (currentModel) runArgs.push("--model", currentModel)
       if (attachedFile) runArgs.push("--file", attachedFile)
       runArgs.push(`[Telegram Remote Client | Chat ID: ${chatId}]\n${prompt}`)
 
       const fullArgs = getCliCommandArgs(runArgs)
-      const output = await new Promise<string>((resolve) => {
+
+      type RunResult = {
+        status: "ok" | "error" | "timeout" | "cancelled"
+        text: string
+        exitCode: number
+      }
+
+      const result = await new Promise<RunResult>((resolve) => {
         let settled = false
         const child = spawn(process.execPath, fullArgs, {
           cwd: workdir,
@@ -290,71 +355,176 @@ export default Runtime.handler(Commands.commands.telegram.commands.start, ({ for
         })
         currentChild = child
 
-        let stdout = ""
+        let lineBuffer = ""
+        let rawStdoutFallback = ""
         let stderr = ""
-        let lastPreviewAt = Date.now()
+        let stepCount = 0
+        let latestReasoning = ""
+        let latestTool = ""
+        let lastStatusRendered = ""
+        const textParts: string[] = []
+        const toolHistory: string[] = []
+        const errorMessages: string[] = []
 
-        const maybeUpdatePreview = () => {
+        const renderLiveStatus = () => {
+          const elapsed = formatElapsed(Date.now() - runStartedAt)
+          const stepLabel = stepCount > 0 ? `ขั้นที่ ${stepCount} · ` : ""
+          const lines = [`⏳ กำลังทำงาน... (${stepLabel}ผ่านมา ${elapsed})`]
+
+          if (latestTool) {
+            lines.push(`🔧 ล่าสุด: ${latestTool}`)
+          } else if (textParts.length > 0) {
+            lines.push("✍️ ตอนนี้: กำลังเรียบเรียงคำตอบ")
+          } else {
+            lines.push("🧠 ตอนนี้: กำลังคิด...")
+          }
+
+          const thought = compactTail(latestReasoning, 170)
+          if (thought) lines.push(`💭 คิด: ${thought}`)
+
+          const partial = compactTail(textParts.join("\n"), 200)
+          if (partial) lines.push(`💬 พิมพ์: ${partial}`)
+
+          return lines.join("\n")
+        }
+
+        const updateHeartbeat = () => {
+          void tgApi(config.botToken, "sendChatAction", { chat_id: chatId, action: "typing" }).catch(() => {})
           if (!msgId) return
-          if (Date.now() - lastPreviewAt < 15_000) return
-          lastPreviewAt = Date.now()
-          const tail = (stdout || stderr).trim().slice(-800)
-          if (!tail) return
+          const statusText = renderLiveStatus()
+          if (statusText === lastStatusRendered) return
+          lastStatusRendered = statusText
           void tgApi(config.botToken, "editMessageText", {
             chat_id: chatId,
             message_id: msgId,
-            text: `⏳ กำลังทำ...\n\`\`\`\n${tail}\n\`\`\``,
+            text: statusText,
           }).catch(() => {})
         }
 
+        const heartbeatTimer = setInterval(updateHeartbeat, HEARTBEAT_INTERVAL_MS)
+
+        const handleJsonLine = (line: string) => {
+          const trimmed = line.trim()
+          if (!trimmed) return
+          try {
+            const ev = JSON.parse(trimmed) as {
+              type?: string
+              part?: {
+                text?: string
+                tool?: string
+                state?: { status?: string; input?: unknown; error?: string }
+              }
+              error?: { message?: string }
+              attempt?: number
+            }
+            if (ev.type === "step_start") {
+              stepCount += 1
+              latestReasoning = ""
+            } else if (ev.type === "reasoning" && ev.part?.text) {
+              latestReasoning = (latestReasoning + ev.part.text).slice(-600)
+            } else if (ev.type === "text" && ev.part?.text) {
+              textParts.push(ev.part.text)
+            } else if (ev.type === "tool_use" && ev.part?.tool) {
+              const summary = summarizeToolEvent(ev.part.tool, ev.part.state?.input)
+              const mark = ev.part.state?.status === "error" ? "✗" : "✓"
+              latestTool = `${summary} ${mark}`
+              toolHistory.push(latestTool)
+            } else if (ev.type === "retry") {
+              latestTool = `ลองเรียกโมเดลใหม่ครั้งที่ ${ev.attempt ?? 1}`
+            } else if (ev.type === "error" && ev.error?.message) {
+              errorMessages.push(stripAnsi(ev.error.message))
+            }
+          } catch {
+            rawStdoutFallback += `${stripAnsi(trimmed)}\n`
+          }
+        }
+
         child.stdout.on("data", (chunk) => {
-          stdout += String(chunk)
-          maybeUpdatePreview()
+          lineBuffer += String(chunk)
+          const lines = lineBuffer.split(/\r?\n/)
+          lineBuffer = lines.pop() ?? ""
+          for (const line of lines) handleJsonLine(line)
         })
         child.stderr.on("data", (chunk) => {
-          stderr += String(chunk)
-          maybeUpdatePreview()
+          stderr += stripAnsi(String(chunk))
         })
 
-        const timer = setTimeout(() => {
+        const buildFinalText = (code: number) => {
+          const combinedText = textParts.join("\n").trim()
+          const errText = [...errorMessages, stderr.trim()].filter(Boolean).join("\n").trim()
+          if (combinedText) {
+            return errText && code !== 0 ? `${combinedText}\n\n[Error]\n${errText}` : combinedText
+          }
+          if (rawStdoutFallback.trim()) return rawStdoutFallback.trim()
+          if (errText) return `[exit ${code}]\n${errText}`
+          if (toolHistory.length > 0) {
+            const recent = toolHistory.slice(-5).join("\n• ")
+            return `ดำเนินการเสร็จแล้ว (${toolHistory.length} คำสั่ง)\n• ${recent}`
+          }
+          if (latestReasoning.trim()) return compactTail(latestReasoning, 800)
+          return `(completed with exit code ${code})`
+        }
+
+        const timeoutTimer = setTimeout(() => {
           if (settled) return
           settled = true
+          clearInterval(heartbeatTimer)
           killProcessTree(child)
-          resolve("⏱️ Timeout (600s)")
-        }, 600_000)
+          if (lineBuffer.trim()) handleJsonLine(lineBuffer)
+          const partial = textParts.join("\n").trim() || compactTail(latestReasoning, 500)
+          const mins = Math.round(runTimeoutMs / 60_000)
+          const msg = partial
+            ? `⏱️ Timeout (${mins} นาที)\n\nผลลัพธ์ล่าสุดก่อนตัด:\n${partial}`
+            : `⏱️ Timeout (${mins} นาที — ล่าสุด: ${latestTool || "กำลังคิด"})`
+          resolve({ status: "timeout", text: msg, exitCode: 124 })
+        }, runTimeoutMs)
 
         child.on("close", (code) => {
-          clearTimeout(timer)
+          clearTimeout(timeoutTimer)
+          clearInterval(heartbeatTimer)
           if (settled) return
           settled = true
-          if (wasCancelled) return resolve("🛑 Cancelled")
+          if (lineBuffer.trim()) handleJsonLine(lineBuffer)
+          if (wasCancelled) return resolve({ status: "cancelled", text: "🛑 Cancelled", exitCode: 130 })
           hasActiveSession = true
-          if (stdout.trim()) return resolve(stdout.trim())
-          if (stderr.trim()) return resolve(`[exit ${code ?? 1}]\n${stderr.trim()}`)
-          resolve(`(completed with exit code ${code ?? 0})`)
+          const exitCode = code ?? 0
+          const finalText = buildFinalText(exitCode)
+          resolve({
+            status: exitCode === 0 && errorMessages.length === 0 ? "ok" : "error",
+            text: finalText,
+            exitCode,
+          })
         })
         child.on("error", (err) => {
-          clearTimeout(timer)
+          clearTimeout(timeoutTimer)
+          clearInterval(heartbeatTimer)
           if (settled) return
           settled = true
-          resolve(`🚨 Failed to run coremindcode: ${err.message}`)
+          resolve({ status: "error", text: `🚨 Failed to run coremindcode: ${err.message}`, exitCode: 1 })
         })
       })
 
       currentChild = undefined
+      currentJobStartedAt = undefined
       if (msgId) {
         await tgApi(config.botToken, "deleteMessage", { chat_id: chatId, message_id: msgId }).catch(() => {})
       }
-      if (wasCancelled) {
+      if (result.status === "cancelled") {
         await sendLongMessage(config.botToken, chatId, "🛑 Cancelled")
         return
       }
-      await sendLongMessage(config.botToken, chatId, `✅ Done\n\n${output}`)
+      if (result.status === "timeout") {
+        await sendLongMessage(config.botToken, chatId, result.text)
+        return
+      }
+      const header = result.status === "ok" ? "✅ Done" : `⚠️ จบการทำงาน (exit ${result.exitCode})`
+      await sendLongMessage(config.botToken, chatId, `${header}\n\n${result.text}`)
+      await sendLinkedImages(config.botToken, chatId, result.text)
     }
 
     const handleMessage = async (msg: TgMessage) => {
       const chatId = msg.chat.id
-      if (!config.allowedChatIds.includes(chatId)) {
+      if (!allowedChatIds.includes(chatId)) {
         await sendLongMessage(config.botToken, chatId, `Unauthorized Chat ID: ${chatId}`)
         return
       }
@@ -425,6 +595,12 @@ export default Runtime.handler(Commands.commands.telegram.commands.start, ({ for
       }
 
       if (cmdToken === "/status" || cmdToken === "/staus") {
+        const runningText =
+          currentChild && currentJobStartedAt
+            ? `✅ Yes (${formatElapsed(Date.now() - currentJobStartedAt)})`
+            : currentChild
+              ? "✅ Yes"
+              : "❌ No"
         await sendLongMessage(
           config.botToken,
           chatId,
@@ -432,9 +608,10 @@ export default Runtime.handler(Commands.commands.telegram.commands.start, ({ for
             "🤖 CoreMindCode Bot Status",
             `• PID: ${process.pid}`,
             `• Uptime: ${formatUptime(startedAt)}`,
-            `• Running job: ${currentChild ? "✅ Yes" : "❌ No"}`,
+            `• Running job: ${runningText}`,
             `• Session: ${hasActiveSession ? "continuing (--continue)" : "new on next prompt"}`,
             `• Model: ${currentModel ?? "default"}`,
+            `• Timeout: ${Math.round(runTimeoutMs / 60_000)} นาที (${Math.round(runTimeoutMs / 1000)}s)`,
             `• CWD: ${workdir}`,
           ].join("\n"),
         )
@@ -546,6 +723,10 @@ export default Runtime.handler(Commands.commands.telegram.commands.start, ({ for
     process.stdout.write(`CoreMindCode Telegram Bot listening (workdir: ${workdir}, pid: ${process.pid})...\n`)
 
     while (true) {
+      if (!(await maybeReloadConfig())) {
+        await cleanup()
+        process.exit(0)
+      }
       try {
         const res = await tgApi<TgUpdate[]>(config.botToken, "getUpdates", {
           offset,
