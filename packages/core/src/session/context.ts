@@ -32,6 +32,7 @@ import { McpTool } from "../tool/mcp.js"
 import { EnvSecretInstructions } from "../env-secret/instructions.js"
 import { ReferenceInstructions } from "../reference/instructions.js"
 import { SkillInstructions } from "../skill/instructions.js"
+import { WikiInstructions } from "../wiki/instructions.js"
 import { Tool } from "../tool.js"
 import { modelTools } from "../tool/model-policy.js"
 import { WebSearch } from "../websearch.js"
@@ -133,6 +134,7 @@ const layer = Layer.effect(
     const envSecretInstructions = yield* EnvSecretInstructions.Service
     const referenceInstructions = yield* ReferenceInstructions.Service
     const skillInstructions = yield* SkillInstructions.Service
+    const wikiInstructions = yield* WikiInstructions.Service
     const store = yield* SessionStore.Service
     const registry = yield* Tool.Service
     const services = yield* CodeModeTool.services
@@ -256,6 +258,7 @@ const layer = Layer.effect(
           secrets: envSecretInstructions.load(),
           discovery: discovery.load(),
           skills: skillInstructions.load(policy),
+          wiki: wikiInstructions.load(),
           references: referenceInstructions.load(),
           mcp: mcpInstructions.load(tools),
           machines: machineInstructions.load(),
@@ -275,6 +278,7 @@ const layer = Layer.effect(
           loaded.mcp,
           loaded.references,
           loaded.skills,
+          loaded.wiki,
           loaded.machines,
           loaded.discovery,
           loaded.builtins,
@@ -377,6 +381,7 @@ export const node = makeLocationNode({
     SessionModelRequest.node,
     SessionStore.node,
     SkillInstructions.node,
+    WikiInstructions.node,
     ThinkingSignature.node,
     Tool.node,
     WebSearch.node,

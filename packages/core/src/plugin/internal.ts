@@ -110,6 +110,8 @@ import { TodoTool } from "../tool/plugin/todo.js"
 import { Tool } from "../tool.js"
 import { ToolOutput } from "../tool-output.js"
 import { WebSearchTool } from "../tool/plugin/websearch.js"
+import { WikiTools } from "../tool/plugin/wiki.js"
+import { Wiki } from "../wiki.js"
 import { WellKnown } from "../wellknown.js"
 import { WriteTool } from "../tool/plugin/write.js"
 import { AgentPlugin } from "./agent.js"
@@ -210,6 +212,7 @@ const nodes = [
   ToolOutput.node,
   Watcher.node,
   WellKnown.node,
+  Wiki.node,
   VideoGeneration.node,
   Worktree.node,
   WorktreeStrategies.node,
@@ -270,6 +273,7 @@ const pre = [
   SubagentTool.Plugin,
   CodeModeAgentsPlugin.Plugin,
   TodoTool.Plugin,
+  WikiTools.Plugin,
   WebSearchTool.Plugin,
   WriteTool.Plugin,
   WarmingPlugin.Plugin,
