@@ -75,7 +75,7 @@ export async function ensureAutoStart(): Promise<{ ok: boolean; detail: string }
     const psScript = [
       `$action = New-ScheduledTaskAction -Execute ${psSingleQuote(exe)} -Argument ${psSingleQuote(argString)} -WorkingDirectory ${psSingleQuote(os.homedir())}`,
       `$trigger = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME`,
-      `$settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Hours 0) -StartWhenAvailable -DontStopIfGoingOnBatteries -AllowStartIfOnBatteries`,
+      `$settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Hours 0) -RestartCount 99 -RestartInterval (New-TimeSpan -Minutes 1) -StartWhenAvailable -DontStopIfGoingOnBatteries -AllowStartIfOnBatteries`,
       `Unregister-ScheduledTask -TaskName ${psSingleQuote(WINDOWS_TASK_NAME)} -Confirm:$false -ErrorAction SilentlyContinue`,
       `Register-ScheduledTask -TaskName ${psSingleQuote(WINDOWS_TASK_NAME)} -Action $action -Trigger $trigger -Settings $settings -Description 'CoreMindCode Telegram Remote Bot' | Out-Null`,
     ].join("; ")
@@ -277,6 +277,9 @@ export async function sendLinkedImages(botToken: string, chatId: number, text: s
     if (imgExt.test(raw)) candidates.push({ file: path.normalize(raw), caption: m[1] || undefined })
   }
   for (const m of text.matchAll(/([A-Za-z]:[\\/][^\s<>"'()]+?\.(?:png|jpe?g|webp))/gi)) {
+    candidates.push({ file: path.normalize(m[1]) })
+  }
+  for (const m of text.matchAll(/(?:^|[\s(`"'])(\/(?:Users|home|tmp|var|opt)[^\s<>"'()]+?\.(?:png|jpe?g|webp))/gi)) {
     candidates.push({ file: path.normalize(m[1]) })
   }
 
