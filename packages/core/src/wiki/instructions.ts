@@ -15,11 +15,12 @@ type Summary = typeof Summary.Type
 const render = (summary?: Summary) => {
   if (!summary) return ""
   return [
-    "## Shared Cross-Session Long-Term Memory (LLM Wiki)",
-    `Authoritative shared memory catalog is active at: \`${summary.root}\``,
-    "- **Navigation Rule:** Read `index.md` first. Do NOT guess file names or load entire directories.",
-    "- **On-Demand Context:** Query specific wiki topics or read specific wiki files via `wiki_query` or `wiki_read` tools.",
-    "- **Auto-Capture:** Whenever the user gives a new rule, preference, bug fix, or project fact, capture it via `wiki_capture`.",
+    "## Smart Automatic Long-Term Memory (LLM Wiki)",
+    `Shared memory catalog is active at: \`${summary.root}\``,
+    "- **Recall First:** Read the `index.md` catalog below before asking the user to repeat preferences, paths, or project conventions. Use `wiki_read` or `wiki_query` to load specific pages on demand — never load the whole directory.",
+    "- **Effortless Auto-Memory (Beginner-Friendly):** Automatically remember durable user preferences, standing rules, recurring commands, and reusable fixes via `wiki_capture` (quick inbox note) or `wiki_upsert` (direct structured page + `index.md` update). Do NOT ask the user to manage wiki files manually or explain internal wiki plumbing unless asked.",
+    "- **Auto Project Mapping:** When working in a repository/project for the first time and no `projects/<project-slug>.md` exists in `index.md`, once you understand its stack, folder layout, and run/build/test commands, save a concise project summary via `wiki_upsert` (`category: 'projects'`) so future sessions are immediately smart about this codebase.",
+    "- **Strict Secret Guard:** NEVER store API keys, passwords, tokens, PATs, or private keys in the wiki.",
     "",
     "### Catalog Index (`wiki/index.md`):",
     "```markdown",
@@ -42,7 +43,7 @@ const layer = Layer.effect(
 
     return Service.of({
       load: Effect.fn("WikiInstructions.load")(function* () {
-        const workspaceOpt = yield* wiki.findWorkspace()
+        const workspaceOpt = yield* wiki.ensureWorkspace()
         if (Option.isNone(workspaceOpt)) {
           return Instructions.make<Summary | undefined>({
             key: Instructions.Key.make("core/wiki-guidance"),
@@ -76,7 +77,7 @@ const layer = Layer.effect(
           read: Effect.succeed(summary),
           render: {
             initial: render,
-            changed: (prev, curr) => render(curr),
+            changed: (_prev, curr) => render(curr),
             removed: () => "LLM Wiki is no longer available.",
           },
         })
