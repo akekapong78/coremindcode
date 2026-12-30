@@ -27,6 +27,7 @@ import {
 const ANSI_RE = /\x1B(?:[@-Z\\-_]|\[[0-?]*[ -/]*[@-~])/g
 const DEFAULT_RUN_TIMEOUT_MS = 1_800_000 // 30 minutes
 const HEARTBEAT_INTERVAL_MS = 8_000
+const STEP_FINISH_GRACE_MS = 8_000 // auto-settle if child hangs on MCP/PTY pipe after final step_finish
 
 function stripAnsi(text: string): string {
   return text.replace(ANSI_RE, "")
@@ -362,9 +363,18 @@ export default Runtime.handler(Commands.commands.telegram.commands.start, ({ for
         let latestReasoning = ""
         let latestTool = ""
         let lastStatusRendered = ""
+        let waitingBackground = false
+        let finishGraceTimer: ReturnType<typeof setTimeout> | undefined
         const textParts: string[] = []
         const toolHistory: string[] = []
         const errorMessages: string[] = []
+
+        const clearFinishGrace = () => {
+          if (finishGraceTimer) {
+            clearTimeout(finishGraceTimer)
+            finishGraceTimer = undefined
+          }
+        }
 
         const renderLiveStatus = () => {
           const elapsed = formatElapsed(Date.now() - runStartedAt)
@@ -412,12 +422,15 @@ export default Runtime.handler(Commands.commands.telegram.commands.start, ({ for
               part?: {
                 text?: string
                 tool?: string
+                reason?: string
                 state?: { status?: string; input?: unknown; error?: string }
               }
               error?: { message?: string }
               attempt?: number
             }
             if (ev.type === "step_start") {
+              waitingBackground = false
+              clearFinishGrace()
               stepCount += 1
               latestReasoning = ""
             } else if (ev.type === "reasoning" && ev.part?.text) {
@@ -425,11 +438,38 @@ export default Runtime.handler(Commands.commands.telegram.commands.start, ({ for
             } else if (ev.type === "text" && ev.part?.text) {
               textParts.push(ev.part.text)
             } else if (ev.type === "tool_use" && ev.part?.tool) {
+              waitingBackground = false
+              clearFinishGrace()
               const summary = summarizeToolEvent(ev.part.tool, ev.part.state?.input)
               const mark = ev.part.state?.status === "error" ? "✗" : "✓"
               latestTool = `${summary} ${mark}`
               toolHistory.push(latestTool)
+            } else if (ev.type === "background_wait") {
+              waitingBackground = true
+              clearFinishGrace()
+            } else if (ev.type === "step_finish") {
+              const reason = ev.part?.reason
+              if (!waitingBackground && reason && reason !== "tool-calls" && textParts.length > 0) {
+                clearFinishGrace()
+                finishGraceTimer = setTimeout(() => {
+                  if (settled) return
+                  settled = true
+                  clearTimeout(timeoutTimer)
+                  clearInterval(heartbeatTimer)
+                  killProcessTree(child)
+                  if (lineBuffer.trim()) handleJsonLine(lineBuffer)
+                  hasActiveSession = true
+                  const finalText = buildFinalText(0)
+                  resolve({
+                    status: errorMessages.length === 0 ? "ok" : "error",
+                    text: finalText,
+                    exitCode: 0,
+                  })
+                }, STEP_FINISH_GRACE_MS)
+              }
             } else if (ev.type === "retry") {
+              waitingBackground = false
+              clearFinishGrace()
               latestTool = `ลองเรียกโมเดลใหม่ครั้งที่ ${ev.attempt ?? 1}`
             } else if (ev.type === "error" && ev.error?.message) {
               errorMessages.push(stripAnsi(ev.error.message))
@@ -468,6 +508,7 @@ export default Runtime.handler(Commands.commands.telegram.commands.start, ({ for
         const timeoutTimer = setTimeout(() => {
           if (settled) return
           settled = true
+          clearFinishGrace()
           clearInterval(heartbeatTimer)
           killProcessTree(child)
           if (lineBuffer.trim()) handleJsonLine(lineBuffer)
@@ -481,6 +522,7 @@ export default Runtime.handler(Commands.commands.telegram.commands.start, ({ for
 
         child.on("close", (code) => {
           clearTimeout(timeoutTimer)
+          clearFinishGrace()
           clearInterval(heartbeatTimer)
           if (settled) return
           settled = true
@@ -497,6 +539,7 @@ export default Runtime.handler(Commands.commands.telegram.commands.start, ({ for
         })
         child.on("error", (err) => {
           clearTimeout(timeoutTimer)
+          clearFinishGrace()
           clearInterval(heartbeatTimer)
           if (settled) return
           settled = true
