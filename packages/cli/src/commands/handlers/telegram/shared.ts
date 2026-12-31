@@ -68,16 +68,17 @@ function psSingleQuote(value: string): string {
 
 export async function ensureAutoStart(): Promise<{ ok: boolean; detail: string }> {
   const exe = process.execPath
-  const args = getCliCommandArgs(["telegram", "start"])
+  const args = getCliCommandArgs(["telegram", "start", "--foreground"])
 
   if (process.platform === "win32") {
-    const argString = args.map((a) => (a.includes(" ") ? `"${a}"` : a)).join(" ")
+    const quoteArg = (a: string) => (a.includes(" ") ? `"${a}"` : a)
+    const headlessArgs = ["--headless", quoteArg(exe), ...args.map(quoteArg)].join(" ")
     const psScript = [
-      `$action = New-ScheduledTaskAction -Execute ${psSingleQuote(exe)} -Argument ${psSingleQuote(argString)} -WorkingDirectory ${psSingleQuote(os.homedir())}`,
+      `$action = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument ${psSingleQuote(headlessArgs)} -WorkingDirectory ${psSingleQuote(os.homedir())}`,
       `$trigger = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME`,
       `$settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Hours 0) -RestartCount 99 -RestartInterval (New-TimeSpan -Minutes 1) -StartWhenAvailable -DontStopIfGoingOnBatteries -AllowStartIfOnBatteries`,
       `Unregister-ScheduledTask -TaskName ${psSingleQuote(WINDOWS_TASK_NAME)} -Confirm:$false -ErrorAction SilentlyContinue`,
-      `Register-ScheduledTask -TaskName ${psSingleQuote(WINDOWS_TASK_NAME)} -Action $action -Trigger $trigger -Settings $settings -Description 'CoreMindCode Telegram Remote Bot' | Out-Null`,
+      `Register-ScheduledTask -TaskName ${psSingleQuote(WINDOWS_TASK_NAME)} -Action $action -Trigger $trigger -Settings $settings -Description 'CoreMindCode Telegram Remote Bot (Windowless)' | Out-Null`,
     ].join("; ")
 
     const res = spawnSync("powershell", ["-NoProfile", "-Command", psScript], {
@@ -167,6 +168,24 @@ export function startWindowsScheduledTask(): boolean {
     { encoding: "utf8", windowsHide: true },
   )
   return res.status === 0
+}
+
+export function spawnHiddenWindows(exe: string, args: string[], workdir: string): number | undefined {
+  if (process.platform !== "win32") return undefined
+  const quoteArg = (a: string) => (a.includes(" ") ? `"${a}"` : a)
+  const cmdLine = [quoteArg(exe), ...args.map(quoteArg)].join(" ")
+  const psScript = [
+    `$startup = New-CimInstance -ClassName Win32_ProcessStartup -Property @{ ShowWindow = [uint16]0 } -ClientOnly`,
+    `$res = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = ${psSingleQuote(cmdLine)}; CurrentDirectory = ${psSingleQuote(workdir)}; ProcessStartupInformation = $startup }`,
+    `if ($res.ReturnValue -eq 0) { Write-Output $res.ProcessId } else { exit 1 }`,
+  ].join("; ")
+  const res = spawnSync("powershell", ["-NoProfile", "-Command", psScript], {
+    encoding: "utf8",
+    windowsHide: true,
+  })
+  if (res.status !== 0) return undefined
+  const pid = Number((res.stdout || "").trim())
+  return Number.isFinite(pid) && pid > 0 ? pid : undefined
 }
 
 export async function isAutoStartEnabled(): Promise<boolean> {

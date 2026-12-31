@@ -15,6 +15,7 @@ import {
   readTelegramConfig,
   sendLinkedImages,
   sendLongMessage,
+  spawnHiddenWindows,
   startWindowsScheduledTask,
   telegramConfigPath,
   telegramDir,
@@ -157,6 +158,20 @@ export default Runtime.handler(Commands.commands.telegram.commands.start, ({ for
       }
 
       const args = getCliCommandArgs(["telegram", "start", "--foreground"])
+      if (process.platform === "win32") {
+        const hiddenPid = spawnHiddenWindows(process.execPath, args, config.workdir)
+        const pid = (await waitForPid(4000)) ?? hiddenPid
+        if (pid && isPidAlive(pid)) {
+          process.stdout.write(`Telegram bot started in background (PID ${pid})\n`)
+          process.stdout.write(`Workdir: ${config.workdir}\n`)
+          process.stdout.write(`Log: ${telegramLogPath()}\n`)
+          process.stdout.write(
+            `Auto-start on login: ${autoStart.ok ? `enabled (${autoStart.detail})` : `failed (${autoStart.detail})`}\n`,
+          )
+          return
+        }
+      }
+
       const logFd = fsSync.openSync(telegramLogPath(), "a")
       try {
         const child = spawn(process.execPath, args, {
@@ -195,6 +210,18 @@ export default Runtime.handler(Commands.commands.telegram.commands.start, ({ for
 
     await fs.mkdir(telegramDir(), { recursive: true })
     await fs.writeFile(telegramPidPath(), String(process.pid), "utf8")
+
+    const appendBotLog = (line: string) => {
+      try {
+        fsSync.appendFileSync(telegramLogPath(), `[${new Date().toISOString()}] ${line}\n`, "utf8")
+      } catch {}
+    }
+    process.on("unhandledRejection", (reason) => {
+      appendBotLog(`unhandledRejection: ${String(reason)}`)
+    })
+    process.on("uncaughtException", (err) => {
+      appendBotLog(`uncaughtException: ${err?.stack || String(err)}`)
+    })
 
     const cleanup = async () => {
       try {
@@ -763,7 +790,9 @@ export default Runtime.handler(Commands.commands.telegram.commands.start, ({ for
     }
 
     let offset = 0
-    process.stdout.write(`CoreMindCode Telegram Bot listening (workdir: ${workdir}, pid: ${process.pid})...\n`)
+    const listenMsg = `CoreMindCode Telegram Bot listening (workdir: ${workdir}, pid: ${process.pid})...`
+    process.stdout.write(`${listenMsg}\n`)
+    appendBotLog(listenMsg)
 
     while (true) {
       if (!(await maybeReloadConfig())) {
